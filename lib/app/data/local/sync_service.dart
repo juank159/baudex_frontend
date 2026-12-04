@@ -22,6 +22,7 @@ import 'sync_failure_policy.dart';
 import 'sync_lock.dart';
 import '../../../features/auth/presentation/controllers/auth_controller.dart';
 import '../../core/errors/exceptions.dart';
+import '../../core/services/business_profile_service.dart';
 import '../../../features/cash_register/data/datasources/cash_register_remote_datasource.dart';
 import '../../../features/cash_register/presentation/controllers/cash_register_controller.dart';
 import '../../core/network/api_interceptor.dart';
@@ -1974,6 +1975,10 @@ class SyncService extends GetxService {
       if (isRejection) reason = error.message;
     }
     reason ??= error.toString();
+    reason = rejectionReasonForNotice(
+      reason,
+      isPharmacy: BusinessProfileService.isPharmacy,
+    );
     if (!_rejectionNotifiedOps.add(operation.id)) return;
 
     const labels = <String, String>{

@@ -114,4 +114,37 @@ void main() {
       expect(kind(const ServerException('Conflicto: stock insuficiente', statusCode: 409)), SyncFailureKind.rejected);
     });
   });
+
+  group('Farmacia: venta encolada que el servidor rechaza por lote vencido', () {
+    const message = 'Solicitud incorrecta: No se puede vender Acetaminofén: '
+        'el lote L-1 venció el 2026-12-02. Vendibles: 0';
+    const error = ServerException(message, statusCode: 400);
+
+    test('queda RECHAZADA (requiere atención), no como falla de red que se '
+        'reintenta sin fin', () {
+      expect(kind(error), SyncFailureKind.rejected);
+      expect(kind(error, permanent: true), SyncFailureKind.rejected);
+      // Tampoco se confunde con "ya estaba en el servidor" (eso la daría
+      // por subida) ni con suscripción (pausaría toda la cola).
+      expect(kind(error), isNot(SyncFailureKind.alreadyOnServer));
+      expect(kind(error), isNot(SyncFailureKind.subscription));
+      // Si solo queda el texto (sin código HTTP), sigue siendo rechazo.
+      expect(kind(Exception(message)), SyncFailureKind.rejected);
+    });
+
+    test('el usuario ve el motivo del servidor, sin el prefijo técnico', () {
+      expect(
+        rejectionReasonForNotice(message, isPharmacy: true),
+        'No se puede vender Acetaminofén: el lote L-1 venció el 2026-12-02. '
+        'Vendibles: 0',
+      );
+      // Otros rechazos en farmacia y todo en un negocio general: como siempre.
+      expect(
+        rejectionReasonForNotice('Solicitud incorrecta: stock insuficiente',
+            isPharmacy: true),
+        'Solicitud incorrecta: stock insuficiente',
+      );
+      expect(rejectionReasonForNotice(message, isPharmacy: false), message);
+    });
+  });
 }

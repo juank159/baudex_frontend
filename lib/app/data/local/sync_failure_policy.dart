@@ -1,5 +1,6 @@
 // lib/app/data/local/sync_failure_policy.dart
 import '../../core/errors/exceptions.dart';
+import '../../core/errors/server_rejection.dart';
 
 /// Por qué falló una operación de la cola de sincronización. Define qué se
 /// hace con ella.
@@ -159,4 +160,15 @@ InventoryStockFailure classifyInventoryStockFailure(
   }
   if (code == 403 && !isTransfer) return InventoryStockFailure.adminOnly;
   return InventoryStockFailure.rejected;
+}
+
+/// Motivo que se le muestra al usuario cuando el servidor rechazó una
+/// operación de la cola. En farmacia el rechazo por lote vencido
+/// (`PHARMACY_EXPIRED_STOCK`: "No se puede vender …: el lote … venció el …")
+/// se muestra sin el prefijo técnico del cliente HTTP ("Solicitud
+/// incorrecta: "). En un negocio general el texto queda como siempre.
+String rejectionReasonForNotice(String reason, {required bool isPharmacy}) {
+  if (!isPharmacy) return reason;
+  final clean = reasonForUser(reason);
+  return clean.startsWith('No se puede vender') ? clean : reason;
 }

@@ -8,6 +8,7 @@ import 'package:baudex_desktop/app/core/errors/server_rejection.dart';
 import 'package:baudex_desktop/app/core/services/business_profile_service.dart';
 import 'package:baudex_desktop/features/inventory/data/models/isar/isar_inventory_batch.dart';
 import 'package:baudex_desktop/features/inventory/data/pharmacy_lots.dart';
+import 'package:baudex_desktop/features/invoices/domain/rules/pharmacy_sale_check_rule.dart';
 import 'package:baudex_desktop/features/inventory/domain/rules/batch_expiry_rules.dart';
 import 'package:baudex_desktop/app/data/local/local_first.dart';
 import 'package:baudex_desktop/app/data/local/sync_service.dart';
@@ -745,7 +746,12 @@ class InvoiceFormController extends GetxController {
     }
   }
 
+  /// Estado con que se cargó la factura que se edita (farmacia: decide si
+  /// al finalizarla se revisan vencidos). No cambia nada en otros negocios.
+  InvoiceStatus? _editingOriginalStatus;
+
   void _populateFormFromInvoice(Invoice invoice) {
+    _editingOriginalStatus = invoice.status;
     _invoiceDate.value = invoice.date;
     _dueDate.value = invoice.dueDate;
     _paymentMethod.value = invoice.paymentMethod;
@@ -2197,9 +2203,16 @@ class InvoiceFormController extends GetxController {
     if (!_validateForm()) return false;
 
     // Solo farmacia: no se guarda una venta con unidades de un lote vencido.
-    if (!isEditMode &&
-        status != InvoiceStatus.draft &&
-        BusinessProfileService.isPharmacy &&
+    // Incluye el borrador que se finaliza editándolo (un borrador no ha
+    // descontado inventario); no una factura ya procesada que se edita.
+    if (needsPharmacyExpiryCheck(
+          isPharmacy: BusinessProfileService.isPharmacy,
+          savingAsDraft: status == InvoiceStatus.draft,
+          isEditMode: isEditMode,
+          editedWasDraft: _editingOriginalStatus == null
+              ? null
+              : _editingOriginalStatus == InvoiceStatus.draft,
+        ) &&
         await _pharmacyBlocksSale()) {
       return false;
     }
@@ -3007,6 +3020,7 @@ class InvoiceFormController extends GetxController {
             // el cajero quedaba atascado sin poder cobrar.
             _isEditMode.value = false;
             _editingInvoiceId.value = null;
+            _editingOriginalStatus = null;
             _showError(
               'Este borrador ya no existe',
               'La factura que estaba editando ya no está en este equipo '

@@ -1,10 +1,15 @@
 // Venta en farmacia: no se agrega ni se guarda un producto de un lote
 // vencido. Y en un negocio general, agregar un producto NO consulta lotes
 // ni cambia de comportamiento.
+import 'package:baudex_desktop/app/core/errors/failures.dart';
 import 'package:baudex_desktop/app/core/services/tenant_datetime_service.dart';
+import 'package:baudex_desktop/features/customers/domain/entities/customer.dart';
 import 'package:baudex_desktop/features/inventory/data/models/isar/isar_inventory_batch.dart';
 import 'package:baudex_desktop/features/inventory/domain/rules/batch_expiry_rules.dart';
 import 'package:baudex_desktop/features/invoices/domain/entities/invoice.dart';
+import 'package:baudex_desktop/features/invoices/domain/entities/invoice_item.dart';
+import 'package:baudex_desktop/features/invoices/domain/rules/pharmacy_sale_check_rule.dart';
+import 'package:dartz/dartz.dart' show Right;
 import 'package:baudex_desktop/features/invoices/domain/usecases/create_invoice_usecase.dart';
 import 'package:baudex_desktop/features/invoices/domain/usecases/get_invoice_by_id_usecase.dart';
 import 'package:baudex_desktop/features/invoices/domain/usecases/update_invoice_usecase.dart';
@@ -29,6 +34,32 @@ class _GetById extends Mock implements GetInvoiceByIdUseCase {}
 
 class _FakeCreateParams extends Fake implements CreateInvoiceParams {}
 
+/// OJO: hoy `InvoiceItemFormData.fromEntity` lee `item.taxPercentage`, que
+/// `InvoiceItem` no tiene, así que cargar una factura real para editarla
+/// falla ("No se pudo cargar la factura"). Es un error anterior a farmacia y
+/// no se toca aquí; este ítem con el campo permite probar la revisión de
+/// vencidos para cuando esa carga funcione.
+class _LoadableItem extends InvoiceItem {
+  const _LoadableItem({
+    required super.id,
+    required super.description,
+    required super.quantity,
+    required super.unitPrice,
+    required super.discountPercentage,
+    required super.discountAmount,
+    required super.subtotal,
+    required super.invoiceId,
+    super.productId,
+    required super.createdAt,
+    required super.updatedAt,
+  });
+  double get taxPercentage => 0;
+}
+
+class _FakeUpdateParams extends Fake implements UpdateInvoiceParams {}
+
+class _FakeGetParams extends Fake implements GetInvoiceByIdParams {}
+
 /// Corre la prueba y deja pasar los temporizadores de la pantalla (resaltado
 /// de la fila, avisos) antes de cerrarla.
 void _tw(String name, Future<void> Function(WidgetTester t) body) {
@@ -42,11 +73,15 @@ void _tw(String name, Future<void> Function(WidgetTester t) body) {
 
 void main() {
   late _Create create;
+  late _Update update;
+  late _GetById getById;
   late DateTime today;
 
   setUpAll(() {
     tzdata.initializeTimeZones();
     registerFallbackValue(_FakeCreateParams());
+    registerFallbackValue(_FakeUpdateParams());
+    registerFallbackValue(_FakeGetParams());
   });
   setUp(() {
     Get.testMode = true;
@@ -54,8 +89,10 @@ void main() {
     today = clock.startOfToday();
     create = _Create();
     Get.put<CreateInvoiceUseCase>(create);
-    Get.put<UpdateInvoiceUseCase>(_Update());
-    Get.put<GetInvoiceByIdUseCase>(_GetById());
+    update = _Update();
+    getById = _GetById();
+    Get.put<UpdateInvoiceUseCase>(update);
+    Get.put<GetInvoiceByIdUseCase>(getById);
   });
   tearDown(Get.reset);
 
@@ -339,5 +376,178 @@ void main() {
       expect(reads, 0);
       expect(find.text('Producto vencido'), findsNothing);
     });
+  });
+
+  group('farmacia: factura que se edita', () {
+    Invoice stored(InvoiceStatus status) {
+      final now = DateTime(2026, 12, 1, 10);
+      return Invoice(
+        id: 'inv-1',
+        number: 'FV-1',
+        date: now,
+        dueDate: now,
+        status: status,
+        paymentMethod: PaymentMethod.bankTransfer,
+        subtotal: 7000,
+        taxPercentage: 0,
+        taxAmount: 0,
+        discountPercentage: 0,
+        discountAmount: 0,
+        total: 7000,
+        paidAmount: 0,
+        balanceDue: 7000,
+        customerId: 'c1',
+        customer: Customer(
+          id: 'c1',
+          firstName: 'Ana',
+          lastName: 'Ruiz',
+          email: 'ana@x.com',
+          documentType: DocumentType.cc,
+          documentNumber: '123',
+          status: CustomerStatus.active,
+          creditLimit: 0,
+          currentBalance: 0,
+          paymentTerms: 0,
+          totalPurchases: 0,
+          totalOrders: 0,
+          createdAt: DateTime(2026),
+          updatedAt: DateTime(2026),
+        ),
+        createdById: 'u1',
+        items: [
+          _LoadableItem(
+            id: 'i1',
+            description: 'Medicamento 1',
+            quantity: 7,
+            unitPrice: 1000,
+            discountPercentage: 0,
+            discountAmount: 0,
+            subtotal: 7000,
+            invoiceId: 'inv-1',
+            productId: 'p1',
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ],
+        payments: const [],
+        createdAt: now,
+        updatedAt: now,
+      );
+    }
+
+    /// Abre la factura guardada en una pestaña de edición y la deja cargada.
+    Future<InvoiceFormController> openEditing(
+        WidgetTester t, InvoiceStatus status) async {
+      when(() => getById(any())).thenAnswer((_) async => Right<Failure, Invoice>(stored(status)));
+      await open(t);
+      final tabs = Get.find<InvoiceTabsController>();
+      tabs.addNewTab(invoiceId: 'inv-1');
+      await frames(t, 8);
+      final c = tabs.currentTab!.controller;
+      expect(c.isEditMode, isTrue);
+      expect(qty(c, 'p1'), 7, reason: 'la factura quedó cargada');
+      return c;
+    }
+
+    Map<String, List<ExpiryLot<IsarInventoryBatch>>> lotsNow() => {
+          'p1': [
+            lot('V', expiresIn: -10, qty: 6),
+            lot('B', expiresIn: 200, qty: 4),
+          ],
+        };
+
+    _tw('BORRADOR que se finaliza: no ha descontado inventario, así que se '
+        'revisa como una venta nueva y no se guarda', (t) async {
+      useBusinessProfile('pharmacy');
+      final c = await openEditing(t, InvoiceStatus.draft);
+      useLots(c, lotsNow(), stock: {'p1': 10});
+
+      final saved = await c.saveInvoiceWithPayment(
+          7000, 0, PaymentMethod.bankTransfer, InvoiceStatus.paid, false);
+      await frames(t, 2);
+
+      expect(saved, isFalse);
+      expect(reads, 1);
+      expect(find.text('Producto vencido'), findsOneWidget);
+      expect(find.textContaining('Solo se pueden vender 4 unidades.'),
+          findsOneWidget);
+      verifyNever(() => update(any()));
+      await frames(t, 20);
+    });
+
+    _tw('borrador que se vuelve a guardar como borrador: no se revisa',
+        (t) async {
+      useBusinessProfile('pharmacy');
+      final c = await openEditing(t, InvoiceStatus.draft);
+      useLots(c, lotsNow(), stock: {'p1': 10});
+      try {
+        await c.saveInvoiceWithPayment(
+            7000, 0, PaymentMethod.bankTransfer, InvoiceStatus.draft, false);
+      } catch (_) {}
+      await frames(t, 20);
+      expect(reads, 0);
+      expect(find.text('Producto vencido'), findsNothing);
+    });
+
+    _tw('factura YA PROCESADA (pendiente) que se edita: ya descontó sus '
+        'unidades; no se revisa ni da un bloqueo falso', (t) async {
+      useBusinessProfile('pharmacy');
+      final c = await openEditing(t, InvoiceStatus.pending);
+      // Tras la venta quedan 3 buenas y 6 vencidas: revisar de nuevo las 7
+      // de la factura contra ese stock bloquearía en falso.
+      useLots(c, {
+        'p1': [
+          lot('V', expiresIn: -10, qty: 6),
+          lot('B', expiresIn: 200, qty: 3),
+        ],
+      }, stock: {'p1': 9});
+      try {
+        await c.saveInvoiceWithPayment(
+            7000, 0, PaymentMethod.bankTransfer, InvoiceStatus.paid, false);
+      } catch (_) {}
+      await frames(t, 20);
+      expect(reads, 0);
+      expect(find.text('Producto vencido'), findsNothing);
+    });
+
+    _tw('negocio general: finalizar un borrador no consulta lotes',
+        (t) async {
+      useBusinessProfile('general');
+      final c = await openEditing(t, InvoiceStatus.draft);
+      useLots(c, lotsNow(), stock: {'p1': 10});
+      try {
+        await c.saveInvoiceWithPayment(
+            7000, 0, PaymentMethod.bankTransfer, InvoiceStatus.paid, false);
+      } catch (_) {}
+      await frames(t, 20);
+      expect(reads, 0);
+      expect(find.text('Producto vencido'), findsNothing);
+    });
+  });
+
+  test('regla: cuándo se revisan vencidos al guardar', () {
+    bool check({
+      bool pharmacy = true,
+      bool draft = false,
+      bool edit = false,
+      bool? wasDraft,
+    }) =>
+        needsPharmacyExpiryCheck(
+          isPharmacy: pharmacy,
+          savingAsDraft: draft,
+          isEditMode: edit,
+          editedWasDraft: wasDraft,
+        );
+    expect(check(), isTrue); // venta nueva
+    expect(check(draft: true), isFalse); // guardar borrador
+    expect(check(edit: true, wasDraft: true), isTrue); // finalizar borrador
+    expect(check(edit: true, wasDraft: true, draft: true), isFalse);
+    expect(check(edit: true, wasDraft: false), isFalse); // ya procesada
+    expect(check(edit: true), isFalse); // aún no se sabe: sin bloqueo falso
+    for (final edit in [true, false]) {
+      for (final wasDraft in [true, false, null]) {
+        expect(check(pharmacy: false, edit: edit, wasDraft: wasDraft), isFalse);
+      }
+    }
   });
 }
