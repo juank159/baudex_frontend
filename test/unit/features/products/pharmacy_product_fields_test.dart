@@ -17,6 +17,8 @@ import 'package:baudex_desktop/features/products/data/models/product_model.dart'
 import 'package:baudex_desktop/features/products/data/models/update_product_request_model.dart';
 import 'package:baudex_desktop/features/products/data/repositories/product_repository_impl.dart';
 import 'package:baudex_desktop/features/products/data/sync/queued_product_request.dart';
+import 'package:baudex_desktop/features/products/presentation/widgets/pharmacy_product_fields.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:isar/isar.dart';
@@ -68,6 +70,31 @@ void main() {
         hasExpirationTracking: true,
         sanitaryRegistry: 'INVIMA 2019M-0012345',
       );
+
+  testWidgets('formulario sin servicio de perfil o en negocio general: los '
+      'campos no existen (y no rompen la pantalla)', (tester) async {
+    Widget host() => MaterialApp(
+          home: Scaffold(
+            body: PharmacyProductFields(
+              tracksExpiry: false.obs,
+              sanitaryRegistryController: TextEditingController(),
+            ),
+          ),
+        );
+    await tester.pumpWidget(host());
+    expect(tester.takeException(), isNull);
+    expect(find.text('Registro INVIMA'), findsNothing);
+
+    useBusinessProfile('general');
+    await tester.pumpWidget(KeyedSubtree(key: UniqueKey(), child: host()));
+    expect(find.text('Registro INVIMA'), findsNothing);
+
+    useBusinessProfile('pharmacy');
+    await tester.pumpWidget(KeyedSubtree(key: UniqueKey(), child: host()));
+    expect(find.text('Registro INVIMA'), findsOneWidget);
+    expect(find.text('Este producto tiene fecha de vencimiento'),
+        findsOneWidget);
+  });
 
   test('farmacia: POST y PATCH llevan los dos campos', () {
     useBusinessProfile('pharmacy');

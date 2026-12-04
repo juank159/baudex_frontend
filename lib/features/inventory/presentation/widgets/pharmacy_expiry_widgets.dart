@@ -64,9 +64,10 @@ class _PharmacyExpiryAlertCardState extends State<PharmacyExpiryAlertCard> {
     final controller = _controller;
     if (controller == null) return const SizedBox.shrink();
     return Obx(() {
-      if (!BusinessProfileService.isPharmacy) return const SizedBox.shrink();
+      // Se leen primero: un Obx siempre debe observar algo.
       final expired = controller.pharmacyExpiredCount.value;
       final quarantine = controller.pharmacyQuarantineCount.value;
+      if (!BusinessProfileService.isPharmacy) return const SizedBox.shrink();
       final days = BusinessProfileService.quarantineDays;
       final clean = expired == 0 && quarantine == 0;
       final gradient = expired > 0

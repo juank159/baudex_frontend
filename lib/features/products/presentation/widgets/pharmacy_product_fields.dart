@@ -22,8 +22,10 @@ class PharmacyProductFields extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Obx(() {
-      if (!BusinessProfileService.isPharmacy) return const SizedBox.shrink();
+      // Se lee primero: un Obx siempre debe observar algo, también cuando
+      // el servicio de perfil no está registrado.
       final tracks = tracksExpiry.value;
+      if (!BusinessProfileService.isPharmacy) return const SizedBox.shrink();
       return Padding(
         padding: const EdgeInsets.only(top: 16),
         child: Container(
