@@ -23,7 +23,24 @@ import 'package:intl/date_symbol_data_local.dart';
 
 import 'package:mocktail/mocktail.dart';
 
+import 'package:baudex_desktop/app/core/errors/failures.dart';
+import 'package:baudex_desktop/app/core/services/tenant_datetime_service.dart';
+import 'package:baudex_desktop/app/data/local/sync_service.dart';
+import 'package:baudex_desktop/features/auth/domain/entities/user.dart';
+import 'package:baudex_desktop/features/inventory/domain/entities/inventory_balance.dart';
+import 'package:baudex_desktop/features/inventory/domain/entities/warehouse.dart';
+import 'package:baudex_desktop/features/inventory/domain/usecases/create_stock_adjustment_usecase.dart';
+import 'package:baudex_desktop/features/inventory/domain/usecases/get_inventory_balance_by_product_usecase.dart';
+import 'package:baudex_desktop/features/inventory/domain/usecases/get_warehouses_usecase.dart';
+import 'package:baudex_desktop/features/inventory/presentation/controllers/inventory_adjustments_controller.dart';
+import 'package:baudex_desktop/features/inventory/presentation/screens/inventory_adjustments_screen.dart';
+import 'package:baudex_desktop/features/products/domain/entities/product.dart';
+import 'package:baudex_desktop/features/products/domain/usecases/search_products_usecase.dart';
+import 'package:dartz/dartz.dart' show Right;
+import 'package:timezone/data/latest.dart' as tzdata;
+
 import '../fixtures/purchase_order_fixtures.dart';
+import '../helpers/session_role.dart';
 import '../unit/features/pharmacy/pharmacy_profile_helper.dart';
 
 class _GetBatches extends Mock implements GetInventoryBatchesUseCase {}
@@ -462,6 +479,126 @@ void main() {
     expect(confirmed, isNotNull);
     expect(confirmed!.values.every((q) => q.sanitaryRegistry == null), isTrue);
   });
+
+  testWidgets('ajuste abierto desde "Dar de baja": lote a la vista, con error '
+      'y en celular', (tester) async {
+    tzdata.initializeTimeZones();
+    registerFallbackValue(_FakeSearchParams());
+    useBusinessProfile('pharmacy');
+    putSessionRole(UserRole.admin);
+    Get.put(TenantDateTimeService());
+    Get.put<SyncService>(_UiSync());
+    final product = Product(
+      id: 'med',
+      name: 'Acetaminofén 500 mg x 10 tabletas',
+      sku: 'ACE-500',
+      type: ProductType.product,
+      status: ProductStatus.active,
+      stock: 15,
+      minStock: 0,
+      unit: 'und',
+      categoryId: 'c',
+      createdById: 'u',
+      createdAt: DateTime(2026),
+      updatedAt: DateTime(2026),
+    );
+    final warehouses = _Warehouses();
+    when(() => warehouses()).thenAnswer((_) async => const Right([
+          Warehouse(id: 'w1', name: 'Bodega Principal', code: 'B1',
+              isActive: true, isMainWarehouse: true),
+        ]));
+    final balance = _Balance();
+    when(() => balance(any(), warehouseId: any(named: 'warehouseId')))
+        .thenAnswer((_) async => Right(InventoryBalance(
+              productId: 'med',
+              productName: product.name,
+              productSku: product.sku,
+              categoryName: 'Medicamentos',
+              totalQuantity: 15,
+              reservedQuantity: 0,
+              minStock: 0,
+              averageCost: 1800,
+              totalValue: 27000,
+              isLowStock: false,
+              isOutOfStock: false,
+              warehouseId: 'w1',
+              lastUpdated: today,
+            )));
+    final search = _Search();
+    when(() => search(any()))
+        .thenAnswer((_) async => Right<Failure, List<Product>>([product]));
+    final controller = Get.put(InventoryAdjustmentsController(
+      createStockAdjustmentUseCase: _Create(),
+      getInventoryBalanceByProductUseCase: balance,
+      searchProductsUseCase: search,
+      getWarehousesUseCase: warehouses,
+    ));
+    final arguments = pharmacyWriteOffArguments(PharmacyExpiryRow(
+      batchId: '22222222-2222-4222-8222-222222222222',
+      productId: 'med',
+      productName: product.name,
+      sku: product.sku,
+      supplierLotNumber: 'AC2411-B',
+      batchNumber: 'BATCH-2',
+      expirationDate: DateTime(2026, 11, 30),
+      status: 'active',
+      originalQuantity: 5,
+      currentQuantity: 5,
+      entryDate: DateTime(2026, 2, 1),
+      warehouseId: 'w1',
+    ));
+
+    await size(tester, 1280, 900);
+    await tester.pumpWidget(app(const InventoryAdjustmentsScreen()));
+    await tester.pump();
+    await controller.applyPreselection(arguments);
+    await settle(tester);
+    expect(find.byKey(const ValueKey('adjust-write-off-lot')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await shot(tester, 'baja-lote-1-escritorio');
+
+    await tester.enterText(find.byKey(const ValueKey('adjust-amount')), '8');
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+    await shot(tester, 'baja-lote-2-pasa-del-lote');
+
+    await size(tester, 390, 844);
+    await tester.enterText(find.byKey(const ValueKey('adjust-amount')), '5');
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+    await shot(tester, 'baja-lote-3-celular');
+    await tester.drag(
+        find.byType(SingleChildScrollView).first, const Offset(0, -600));
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+    await shot(tester, 'baja-lote-3b-celular-abajo');
+  });
+}
+
+class _Create extends Mock implements CreateStockAdjustmentUseCase {}
+
+class _Balance extends Mock implements GetInventoryBalanceByProductUseCase {}
+
+class _Search extends Mock implements SearchProductsUseCase {}
+
+class _Warehouses extends Mock implements GetWarehousesUseCase {}
+
+class _FakeSearchParams extends Fake implements SearchProductsParams {}
+
+class _UiSync extends GetxService with Mock implements SyncService {
+  @override
+  // ignore: must_call_super
+  Future<void> onInit() async {}
+  @override
+  bool get isOnline => true;
+  @override
+  int get permanentlyFailedCount => 0;
+  @override
+  SyncState get syncState => SyncState.idle;
+  @override
+  int get pendingOperationsCount => 0;
+  @override
+  DateTime? get lastSyncTime => DateTime(2026, 12, 3, 9);
 }
 
 class _DialogHost extends StatefulWidget {

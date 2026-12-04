@@ -1180,6 +1180,28 @@ class InventoryOfflineRepository implements InventoryRepository {
         }
       }
 
+      // Baja de un lote vencido (farmacia): sale de ESE lote, no del que
+      // entró primero, y no puede pasar de lo que el lote tiene.
+      final batchId = adjustmentBatchId({...request, 'adjustmentQuantity': qty});
+      if (batchId != null) {
+        final lot = await _isar.isarInventoryBatchs
+            .filter()
+            .serverIdEqualTo(batchId)
+            .and()
+            .deletedAtIsNull()
+            .findFirst();
+        if (lot == null || lot.productId != productId) {
+          return Left(CacheFailure('El lote no está en este equipo'));
+        }
+        if (-qty > lot.currentQuantity) {
+          final n = lot.currentQuantity;
+          return Left(ServerFailure(
+            'El lote ${lot.supplierLotNumber ?? lot.batchNumber} solo tiene '
+            '$n ${n == 1 ? 'unidad' : 'unidades'}',
+          ));
+        }
+      }
+
       final now = DateTime.now();
       // La clave puede venir del intento con internet: misma clave = el
       // servidor no lo aplica dos veces.
@@ -1212,6 +1234,7 @@ class InventoryOfflineRepository implements InventoryRepository {
         type: IsarInventoryMovementType.adjustment,
         notes: request['notes']?.toString() ?? 'Ajuste de inventario sin conexión',
         now: now,
+        batchId: batchId,
       );
       return Right(movement.toEntity());
     } catch (e) {
@@ -1279,6 +1302,8 @@ class InventoryOfflineRepository implements InventoryRepository {
   Future<void> reflectServerAdjustments(
     String productId,
     List<({int quantity, String? warehouseId})> adjustments, {
+    /// Baja de un lote vencido: el servidor descontó de ESE lote.
+    String? batchId,
     List<Map<String, dynamic>>? serverBatches,
     double? serverStock,
   }) async {
@@ -1305,9 +1330,12 @@ class InventoryOfflineRepository implements InventoryRepository {
         final candidates = local
             .where((b) =>
                 b.currentQuantity > 0 &&
-                (adjustment.warehouseId == null ||
-                    b.warehouseId == null ||
-                    b.warehouseId == adjustment.warehouseId))
+                // Baja de un lote: el servidor descontó de ese lote.
+                (batchId != null
+                    ? b.serverId == batchId
+                    : (adjustment.warehouseId == null ||
+                        b.warehouseId == null ||
+                        b.warehouseId == adjustment.warehouseId)))
             .toList()
           ..sort((a, b) {
             final byEntry = a.entryDate.compareTo(b.entryDate);
@@ -1367,6 +1395,7 @@ class InventoryOfflineRepository implements InventoryRepository {
     required String notes,
     required DateTime now,
     bool changesProductStock = true,
+    String? batchId,
   }) async {
     final updatedBatches = <IsarInventoryBatch>[];
     var movementUnitCost = unitCost;
@@ -1383,9 +1412,15 @@ class InventoryOfflineRepository implements InventoryRepository {
               (warehouseId == null || b.warehouseId == null || b.warehouseId == warehouseId))
           .toList()
         ..sort((a, b) => a.entryDate.compareTo(b.entryDate));
+      // Baja de un lote: solo ese lote, aunque haya otros más antiguos.
+      final toConsume = batchId == null
+          ? inWarehouse
+          : batches
+              .where((b) => b.serverId == batchId && b.currentQuantity > 0)
+              .toList();
       var remaining = -quantity;
       double cost = 0;
-      for (final batch in inWarehouse) {
+      for (final batch in toConsume) {
         if (remaining <= 0) break;
         final take = remaining > batch.currentQuantity ? batch.currentQuantity : remaining;
         batch.consume(take, modifiedBy: 'offline_adjustment');

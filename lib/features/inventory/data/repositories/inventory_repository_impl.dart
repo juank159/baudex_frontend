@@ -23,6 +23,7 @@ import '../../domain/entities/warehouse_with_stats.dart';
 import '../../domain/entities/kardex_report.dart';
 import '../../domain/repositories/inventory_repository.dart';
 import '../datasources/inventory_remote_datasource.dart';
+import '../inventory_adjustment_payload.dart';
 import '../datasources/inventory_local_datasource.dart';
 import '../models/inventory_movement_model.dart';
 import '../models/inventory_balance_model.dart';
@@ -1196,7 +1197,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
           quantity: (keyed['adjustmentQuantity'] as num?)?.round() ?? 0,
           warehouseId: keyed['warehouseId']?.toString(),
         ),
-      ]);
+      ], batchId: adjustmentBatchId(keyed));
 
       return Right(movement.toEntity());
     } catch (e) {
@@ -1280,8 +1281,9 @@ class InventoryRepositoryImpl implements InventoryRepository {
   /// servidor; si no se pueden leer, se aplica la misma cuenta en local.
   /// Nunca hace fallar el ajuste (ya quedó aplicado en el servidor).
   Future<void> _reflectAppliedAdjustments(
-    List<({String productId, int quantity, String? warehouseId})> applied,
-  ) async {
+    List<({String productId, int quantity, String? warehouseId})> applied, {
+    String? batchId,
+  }) async {
     final byProduct =
         <String, List<({int quantity, String? warehouseId})>>{};
     for (final a in applied) {
@@ -1314,6 +1316,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
         await _localInventory.reflectServerAdjustments(
           entry.key,
           entry.value,
+          batchId: batchId,
           serverBatches: serverBatches,
           serverStock: serverStock,
         );

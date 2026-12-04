@@ -75,6 +75,12 @@ const String kAdjustPreselectProductSearch = 'preselectProductSearch';
 const String kAdjustPreselectProductName = 'preselectProductName';
 const String kAdjustPreselectWarehouseId = 'preselectWarehouseId';
 
+/// Claves del lote que se da de baja (solo las manda "Dar de baja").
+const String kAdjustWriteOffBatchId = 'writeOffBatchId';
+const String kAdjustWriteOffLot = 'writeOffLot';
+const String kAdjustWriteOffExpiration = 'writeOffExpiration';
+const String kAdjustWriteOffUnits = 'writeOffUnits';
+
 Map<String, String> pharmacyWriteOffArguments(PharmacyExpiryRow row) => {
       kAdjustPreselectProductId: row.productId,
       // El buscador de productos encuentra por SKU o por nombre.
@@ -83,7 +89,84 @@ Map<String, String> pharmacyWriteOffArguments(PharmacyExpiryRow row) => {
       kAdjustPreselectProductName: row.productName,
       if (row.warehouseId != null && row.warehouseId!.isNotEmpty)
         kAdjustPreselectWarehouseId: row.warehouseId!,
+      kAdjustWriteOffBatchId: row.batchId,
+      kAdjustWriteOffLot: row.lotLabel,
+      if (row.expirationDate != null)
+        kAdjustWriteOffExpiration: calendarDayText(row.expirationDate!),
+      kAdjustWriteOffUnits: row.currentQuantity.floor().toString(),
     };
+
+final RegExp _uuid = RegExp(
+  r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+  caseSensitive: false,
+);
+
+/// ¿El lote ya existe en el servidor? Un lote creado sin internet tiene un
+/// id temporal (`batch_offline_…`) que el servidor no conoce: no se puede
+/// dar de baja por lote hasta que suba.
+bool isServerBatchId(String batchId) => _uuid.hasMatch(batchId.trim());
+
+/// Aviso cuando se intenta dar de baja un lote que aún no ha subido.
+const String kWriteOffUnsyncedBatchMessage =
+    'Este lote todavía no se ha sincronizado con el servidor. Conéctate a '
+    'internet, espera a que suba y vuelve a darlo de baja.';
+
+/// El lote vencido que se da de baja desde Vencimientos: el ajuste descuenta
+/// de ESE lote, no del que entró primero.
+class BatchWriteOff {
+  final String batchId;
+
+  /// Lote que ve la persona (el del fabricante o el interno).
+  final String lotLabel;
+  final DateTime? expirationDate;
+
+  /// Unidades que le quedan al lote: no se puede dar de baja más.
+  final int units;
+
+  const BatchWriteOff({
+    required this.batchId,
+    required this.lotLabel,
+    required this.expirationDate,
+    required this.units,
+  });
+
+  /// Lo que mandó "Dar de baja"; `null` si los argumentos no traen lote
+  /// (todos los demás accesos al Ajuste de Stock).
+  static BatchWriteOff? fromArguments(Map<String, String> arguments) {
+    final batchId = arguments[kAdjustWriteOffBatchId];
+    if (batchId == null || batchId.trim().isEmpty) return null;
+    final lot = arguments[kAdjustWriteOffLot];
+    return BatchWriteOff(
+      batchId: batchId,
+      lotLabel: (lot == null || lot.trim().isEmpty) ? batchId : lot,
+      expirationDate: parseCalendarDay(arguments[kAdjustWriteOffExpiration]),
+      units: int.tryParse(arguments[kAdjustWriteOffUnits] ?? '') ?? 0,
+    );
+  }
+
+  String get unitsLabel => units == 1 ? '1 unidad' : '$units unidades';
+
+  /// "Vencía 30/11/2026" o "Sin fecha de vencimiento".
+  String get expirationLabel => expirationDate == null
+      ? 'Sin fecha de vencimiento'
+      : 'Vencía ${calendarDayLabel(expirationDate!)}';
+
+  /// Nota con la que queda el ajuste: "Baja de lote vencido L-1 (vencía
+  /// 30/11/2026)". Lo que escriba la persona va después.
+  String note([String? extra]) {
+    final base = expirationDate == null
+        ? 'Baja de lote vencido $lotLabel'
+        : 'Baja de lote vencido $lotLabel '
+            '(vencía ${calendarDayLabel(expirationDate!)})';
+    final more = extra?.trim() ?? '';
+    return more.isEmpty ? base : '$base. $more';
+  }
+
+  /// Por qué no se puede dar de baja [amount]; `null` si cabe en el lote.
+  String? amountError(int amount) => amount > units
+      ? 'El lote $lotLabel solo tiene $unitsLabel.'
+      : null;
+}
 
 enum PharmacyExpiryFilter {
   /// Por vencer (cuarentena): vence hoy o dentro del plazo, con existencias.

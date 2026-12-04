@@ -12,6 +12,7 @@ import '../../../../app/shared/widgets/loading_widget.dart';
 import '../../../../app/core/theme/elegant_light_theme.dart';
 import '../../../../app/core/utils/formatters.dart';
 import '../../../breb/presentation/widgets/breb_ui.dart';
+import '../../domain/rules/pharmacy_expiry_rows.dart';
 import '../controllers/inventory_adjustments_controller.dart';
 import '../widgets/adjust_admin_only_notice.dart';
 import '../widgets/confirm_password_dialog.dart';
@@ -575,19 +576,28 @@ class InventoryAdjustmentsScreen
         Obx(() {
           final enabled = controller.canAdjust;
           final mode = controller.mode.value;
+          // Farmacia: se llegó desde "Dar de baja" de un lote vencido.
+          final lot = controller.activeWriteOff;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (lot != null) ...[
+                _buildWriteOffLot(lot),
+                const SizedBox(height: 12),
+              ],
               if (!enabled) ...[
                 _buildNotReadyNotice(),
                 const SizedBox(height: 12),
               ],
-              _buildModeOptions(enabled, mode, mobile),
+              // Dando de baja un lote solo se resta: no hay opciones.
+              if (lot == null) _buildModeOptions(enabled, mode, mobile),
               if (enabled && mode != null) ...[
-                const SizedBox(height: 20),
-                _buildAmountRow(mode, mobile),
-                const SizedBox(height: 18),
-                _buildReasons(mode),
+                SizedBox(height: lot == null ? 20 : 8),
+                _buildAmountRow(mode, mobile, lot: lot),
+                if (lot == null) ...[
+                  const SizedBox(height: 18),
+                  _buildReasons(mode),
+                ],
                 const SizedBox(height: 14),
                 TextField(
                   controller: controller.notesController,
@@ -606,6 +616,105 @@ class InventoryAdjustmentsScreen
           );
         }),
       ],
+    );
+  }
+
+  /// Qué lote se va a dar de baja: lote, vencimiento y unidades.
+  Widget _buildWriteOffLot(BatchWriteOff lot) {
+    const red = ElegantLightTheme.errorRed;
+    Widget fact(IconData icon, String label, String value) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 16, color: ElegantLightTheme.textSecondary),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text.rich(
+            TextSpan(
+              style: const TextStyle(
+                color: ElegantLightTheme.textSecondary,
+                fontSize: 14,
+              ),
+              children: [
+                TextSpan(text: '$label '),
+                TextSpan(
+                  text: value,
+                  style: const TextStyle(
+                    color: ElegantLightTheme.textPrimary,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+    return Container(
+      key: const ValueKey('adjust-write-off-lot'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: red.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: red.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  gradient: ElegantLightTheme.errorGradient,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.event_busy_outlined,
+                  color: Colors.white,
+                  size: 18,
+                ),
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
+                  'Vas a dar de baja este lote vencido',
+                  style: TextStyle(
+                    color: ElegantLightTheme.textPrimary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 20,
+            runSpacing: 8,
+            children: [
+              fact(Icons.qr_code_2, 'Lote', lot.lotLabel),
+              fact(
+                Icons.event,
+                lot.expirationDate == null ? 'Vencimiento' : 'Vencía',
+                lot.expirationDate == null
+                    ? 'sin fecha'
+                    : lot.expirationLabel.replaceFirst('Vencía ', ''),
+              ),
+              fact(Icons.inventory_2_outlined, 'En el lote', lot.unitsLabel),
+            ],
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'Las unidades salen solo de este lote. Los demás lotes del '
+            'producto no se tocan.',
+            style: TextStyle(
+              color: ElegantLightTheme.textSecondary,
+              fontSize: 13,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -669,12 +778,18 @@ class InventoryAdjustmentsScreen
     );
   }
 
-  Widget _buildAmountRow(StockAdjustMode mode, bool mobile) {
+  Widget _buildAmountRow(
+    StockAdjustMode mode,
+    bool mobile, {
+    BatchWriteOff? lot,
+  }) {
     final amountField = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          StockAdjustmentPlan.questionFor(mode),
+          lot == null
+              ? StockAdjustmentPlan.questionFor(mode)
+              : '¿Cuántas unidades das de baja? (máximo ${lot.units})',
           style: const TextStyle(
             color: ElegantLightTheme.textPrimary,
             fontSize: 15,
@@ -922,12 +1037,20 @@ class InventoryAdjustmentsScreen
     final product = controller.selectedProductName.value;
     final warehouse = controller.selectedWarehouseName.value;
     final plan = controller.plan;
+    final lot = controller.activeWriteOff;
     final confirmed = await showConfirmPasswordDialog(
-      title: 'Confirmar ajuste de inventario',
+      title:
+          lot == null
+              ? 'Confirmar ajuste de inventario'
+              : 'Confirmar baja de lote vencido',
       message:
-          '"$product" en $warehouse: ${plan.resultText ?? ''}. '
-          'Esta acción no se puede deshacer.',
-      confirmButtonText: 'Confirmar y aplicar',
+          lot == null
+              ? '"$product" en $warehouse: ${plan.resultText ?? ''}. '
+                  'Esta acción no se puede deshacer.'
+              : '"$product" en $warehouse, lote ${lot.lotLabel}: salen '
+                  '${plan.amount ?? 0} de ${lot.unitsLabel}. '
+                  'Esta acción no se puede deshacer.',
+      confirmButtonText: lot == null ? 'Confirmar y aplicar' : 'Dar de baja',
     );
     if (confirmed) {
       controller.createAdjustment();

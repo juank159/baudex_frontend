@@ -172,3 +172,25 @@ String rejectionReasonForNotice(String reason, {required bool isPharmacy}) {
   final clean = reasonForUser(reason);
   return clean.startsWith('No se puede vender') ? clean : reason;
 }
+
+/// Motivo del rechazo de la baja de un lote vencido (farmacia), sin el
+/// envoltorio técnico ("ServerException: … (HTTP 400)"): queda lo que dijo
+/// el servidor, p. ej. "El lote L-1 solo tiene 3 unidades". Un 404 es que el
+/// servidor ya no tiene ese lote.
+String writeOffRejectionReason(String reason) {
+  var text = reason
+      .replaceFirst(RegExp(r'^(Exception|ServerException|AppException):\s*'), '')
+      .replaceFirst(RegExp(r'\s*\((HTTP|Error) \d{3}\)\s*$'), '')
+      .replaceFirst(RegExp(r'^Error \d{3}:\s*'), '')
+      .trim();
+  text = reasonForUser(text);
+  final lower = text.toLowerCase();
+  final whole = reason.toLowerCase();
+  if (RegExp(r'(error|http) 404').hasMatch(whole) ||
+      whole.contains('no encontrado') ||
+      lower.contains('not found')) {
+    return 'El servidor ya no tiene ese lote (pudo agotarse o eliminarse '
+        'desde otro equipo).';
+  }
+  return text;
+}

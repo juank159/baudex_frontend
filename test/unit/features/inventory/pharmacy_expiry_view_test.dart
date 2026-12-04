@@ -130,6 +130,11 @@ void main() {
       kAdjustPreselectProductSearch: 'SKU-B',
       kAdjustPreselectProductName: 'Medicamento B',
       kAdjustPreselectWarehouseId: 'w1',
+      // El lote que se da de baja: el ajuste descuenta de ESE lote.
+      kAdjustWriteOffBatchId: 'B',
+      kAdjustWriteOffLot: 'L-B',
+      kAdjustWriteOffExpiration: '2026-12-01',
+      kAdjustWriteOffUnits: '4',
     });
     // Sin bodega en el lote: no se inventa.
     expect(pharmacyWriteOffArguments(row('C', -9)).keys,

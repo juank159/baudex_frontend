@@ -2,7 +2,9 @@
 import 'dart:async';
 import 'package:get/get.dart';
 import 'package:flutter/material.dart';
+import '../../../../app/core/services/business_profile_service.dart';
 import '../../../../app/core/utils/formatters.dart';
+import '../../../../app/data/local/sync_failure_policy.dart';
 import '../../../../app/core/theme/elegant_light_theme.dart';
 import '../../../../app/core/theme/futuristic_notifications.dart';
 import '../../../../app/shared/widgets/cost_above_price_dialog.dart';
@@ -56,10 +58,15 @@ class StockAdjustmentPlan {
   /// Número escrito en el campo (null = vacío).
   final int? amount;
 
+  /// Farmacia, baja de un lote vencido: el lote del que salen las unidades.
+  /// `null` en cualquier otro ajuste.
+  final BatchWriteOff? writeOff;
+
   const StockAdjustmentPlan({
     required this.current,
     required this.mode,
     required this.amount,
+    this.writeOff,
   });
 
   /// Unidades con las que queda el producto (null si falta la opción o el
@@ -95,6 +102,8 @@ class StockAdjustmentPlan {
         return null;
       case StockAdjustMode.subtract:
         if (n == 0) return 'Escribe cuántas unidades salen.';
+        final lotError = writeOff?.amountError(n);
+        if (lotError != null) return lotError;
         if (n > current) return 'No puedes restar $n: solo hay $current.';
         return null;
       case StockAdjustMode.exact:
@@ -126,6 +135,11 @@ class StockAdjustmentPlan {
       case StockAdjustMode.add:
         return n == null || n <= 0 ? 'Sumar unidades' : 'Sumar ${units(n)}';
       case StockAdjustMode.subtract:
+        if (writeOff != null) {
+          return n == null || n <= 0
+              ? 'Dar de baja'
+              : 'Dar de baja ${units(n)}';
+        }
         return n == null || n <= 0 ? 'Restar unidades' : 'Restar ${units(n)}';
       case StockAdjustMode.exact:
         return n == null ? 'Guardar' : 'Guardar: quedan $n';
@@ -172,6 +186,15 @@ List<String> reasonsForMode(StockAdjustMode? mode) {
   }
 }
 
+/// Razón con la que queda la baja de un lote vencido.
+const String kWriteOffReason = 'Productos vencidos';
+
+/// Lo que se le dice a la persona cuando el servidor no aceptó la baja de un
+/// lote: el motivo del servidor, sin envoltorios técnicos.
+String writeOffFailureMessage(String message) => writeOffRejectionReason(
+      message.replaceFirst(RegExp(r'^Error al crear ajuste de stock:\s*'), ''),
+    );
+
 /// Razón que queda elegida al cambiar de opción.
 String defaultReasonForMode(StockAdjustMode? mode) =>
     mode == StockAdjustMode.exact ? 'Corrección de inventario físico' : '';
@@ -216,6 +239,10 @@ class InventoryAdjustmentsController extends GetxController {
 
   // Adjustment form
   final RxInt currentStock = 0.obs;
+
+  /// Farmacia: lote vencido que se está dando de baja (llegó desde "Dar de
+  /// baja" en Vencimientos). `null` en el ajuste normal.
+  final Rx<BatchWriteOff?> writeOff = Rx<BatchWriteOff?>(null);
 
   /// Opción elegida (ninguna al entrar).
   final Rx<StockAdjustMode?> mode = Rx<StockAdjustMode?>(null);
@@ -280,6 +307,7 @@ class InventoryAdjustmentsController extends GetxController {
   }
 
   Future<void> applyPreselection(Map<String, String> preselection) async {
+    writeOff.value = null;
     if (!isAllowedToAdjust) return;
     final warehouseId = preselection[kAdjustPreselectWarehouseId];
     if (warehouseId != null) {
@@ -296,10 +324,29 @@ class InventoryAdjustmentsController extends GetxController {
       final product = found.firstWhereOrNull((p) => p.id == productId);
       if (product != null) {
         await selectProduct(product);
+        _startWriteOff(BatchWriteOff.fromArguments(preselection), product.id);
         return;
       }
     }
   }
+
+  /// Deja el formulario listo para dar de baja el lote: restar, con las
+  /// unidades del lote ya escritas. Solo en farmacia y solo si el producto
+  /// del lote sigue elegido.
+  void _startWriteOff(BatchWriteOff? lot, String productId) {
+    if (lot == null || !BusinessProfileService.isPharmacy) return;
+    if (selectedProductId.value != productId) return;
+    writeOff.value = lot;
+    mode.value = StockAdjustMode.subtract;
+    setReasonFromPredefined(kWriteOffReason);
+    final text = lot.units > 0 ? '${lot.units}' : '';
+    amountController.text = text;
+    setAmount(lot.units > 0 ? lot.units : null);
+  }
+
+  /// El lote que se da de baja, solo si de verdad aplica (farmacia).
+  BatchWriteOff? get activeWriteOff =>
+      BusinessProfileService.isPharmacy ? writeOff.value : null;
 
   @override
   void onClose() {
@@ -341,6 +388,7 @@ class InventoryAdjustmentsController extends GetxController {
     current: currentStock.value,
     mode: mode.value,
     amount: amount.value,
+    writeOff: activeWriteOff,
   );
 
   void _recompute() {
@@ -351,6 +399,8 @@ class InventoryAdjustmentsController extends GetxController {
   /// la razón que encaje.
   void setMode(StockAdjustMode value) {
     if (mode.value == value) return;
+    // Dando de baja un lote solo se resta.
+    if (activeWriteOff != null) return;
     mode.value = value;
     if (!reasonsForMode(value).contains(reason.value)) {
       setReasonFromPredefined(defaultReasonForMode(value));
@@ -381,6 +431,8 @@ class InventoryAdjustmentsController extends GetxController {
   }
 
   Future<void> selectProduct(Product product) async {
+    // Elegir un producto a mano es un ajuste normal, ya no la baja del lote.
+    writeOff.value = null;
     selectedProduct.value = product;
     selectedProductId.value = product.id;
     selectedProductName.value = product.name;
@@ -506,6 +558,8 @@ class InventoryAdjustmentsController extends GetxController {
 
     // If a product is already selected, reload its balance for the new warehouse
     if (selectedProductId.value.isNotEmpty) {
+      // El lote es de la bodega con que se abrió: otra bodega, ajuste normal.
+      writeOff.value = null;
       _resetAdjustmentInput();
       loadCurrentBalance();
     }
@@ -553,6 +607,8 @@ class InventoryAdjustmentsController extends GetxController {
       // Calcular la diferencia para enviar como adjustmentQuantity
       final adjustmentQuantity = newQuantity.value - currentStock.value;
 
+      final lot = activeWriteOff;
+      final typedNote = notesController.text.trim();
       final requestData = {
         'productId': selectedProductId.value,
         'adjustmentQuantity': adjustmentQuantity, // Diferencia (+5, -3, etc.)
@@ -561,11 +617,16 @@ class InventoryAdjustmentsController extends GetxController {
                 ? selectedWarehouseId.value
                 : null,
         'notes':
-            notesController.text.trim().isNotEmpty
-                ? notesController.text.trim()
+            lot != null && adjustmentQuantity < 0
+                ? lot.note(typedNote)
+                : typedNote.isNotEmpty
+                ? typedNote
                 : null,
         'movementDate': DateTime.now().toIso8601String(),
         'unitCost': unitCost.value > 0 ? unitCost.value : 0.0,
+        // Farmacia, baja de un lote vencido: el servidor descuenta de ESE
+        // lote. En cualquier otro ajuste el campo no existe.
+        if (lot != null && adjustmentQuantity < 0) 'batchId': lot.batchId,
       };
 
       final result = await createStockAdjustmentUseCase(requestData);
@@ -573,16 +634,31 @@ class InventoryAdjustmentsController extends GetxController {
       result.fold(
         (failure) {
           error.value = failure.message;
+          if (lot != null) {
+            FuturisticNotifications.showError(
+              'No se dio de baja el lote',
+              writeOffFailureMessage(failure.message),
+            );
+            return;
+          }
           FuturisticNotifications.showError(
             'No se guardó el ajuste',
             _cleanMessage(failure.message),
           );
         },
         (adjustment) {
-          FuturisticNotifications.showSuccess(
-            'Ajuste guardado',
-            'Quedan ${newQuantity.value} unidades de ${selectedProductName.value}.',
-          );
+          if (lot != null) {
+            FuturisticNotifications.showSuccess(
+              'Lote dado de baja',
+              'Salieron ${-adjustmentQuantity} del lote ${lot.lotLabel} de '
+                  '${selectedProductName.value}.',
+            );
+          } else {
+            FuturisticNotifications.showSuccess(
+              'Ajuste guardado',
+              'Quedan ${newQuantity.value} unidades de ${selectedProductName.value}.',
+            );
+          }
 
           _clearForm();
           Get.back();
@@ -625,6 +701,7 @@ class InventoryAdjustmentsController extends GetxController {
     // Una lectura de saldo en curso ya no aplica al formulario vacío.
     _balanceRequest++;
     isLoadingBalance.value = false;
+    writeOff.value = null;
     selectedProduct.value = null;
     selectedProductId.value = '';
     selectedProductName.value = '';

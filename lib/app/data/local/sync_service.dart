@@ -124,6 +124,7 @@ import '../../../features/inventory/domain/inventory_adjust_permission.dart';
 import '../../../features/inventory/data/models/inventory_movement_model.dart';
 import '../../../features/inventory/data/models/isar/isar_inventory_movement.dart';
 import '../../../features/inventory/data/models/isar/isar_inventory_batch.dart';
+import '../../../features/inventory/data/models/inventory_batch_model.dart';
 import '../../../features/inventory/data/repositories/inventory_offline_repository.dart'; // ⭐ FASE 1 - Problema 3
 
 // Credit Notes
@@ -426,6 +427,17 @@ class SyncService extends GetxService {
       if (failure == InventoryStockFailure.retry) rethrow;
       // El servidor dijo que no: se revierte en el equipo y no se reintenta.
       await _discardLocalInventoryOp(operation.entityId);
+      // Baja de un lote vencido (farmacia): el lote vuelve a tener lo que
+      // se le había descontado en el equipo.
+      final writeOffBatchId = isTransfer ? null : adjustmentBatchId(data);
+      if (writeOffBatchId != null) {
+        await _restoreWrittenOffBatch(
+          remote,
+          productId: productId,
+          batchId: writeOffBatchId,
+          units: -(data['adjustmentQuantity'] as num).round(),
+        );
+      }
       await _refreshProductStockFromServer(productId);
       final reason = e.toString().replaceFirst('Exception: ', '');
       final adminOnly = failure == InventoryStockFailure.adminOnly;
@@ -444,6 +456,13 @@ class SyncService extends GetxService {
       );
       if (adminOnly) {
         _noticeAdminOnlyAdjustRejected();
+      } else if (writeOffBatchId != null) {
+        _notifyInventoryRejected(
+          'La baja del lote NO se aplicó',
+          '${reasonForUser(writeOffRejectionReason(reason))}\n\n'
+              'El lote quedó como estaba. Revisa Vencimientos y vuelve a '
+              'darlo de baja.',
+        );
       } else {
         _notifyInventoryRejected(
           isTransfer ? 'El traslado NO se aplicó' : 'El ajuste NO se aplicó',
@@ -457,6 +476,46 @@ class SyncService extends GetxService {
     // reales llegan con la descarga).
     await _discardLocalInventoryOp(operation.entityId);
     AppLogger.i('${isTransfer ? 'Traslado' : 'Ajuste'} ${operation.entityId} sincronizado', tag: 'SYNC');
+  }
+
+  /// El servidor rechazó la baja de un lote: se le devuelven al lote las
+  /// unidades descontadas en el equipo y, si el servidor lo tiene, se deja
+  /// tal como está allá. Nunca hace fallar la subida.
+  Future<void> _restoreWrittenOffBatch(
+    InventoryRemoteDataSource remote, {
+    required String productId,
+    required String batchId,
+    required int units,
+  }) async {
+    try {
+      final isar = IsarDatabase.instance.database;
+      final local = await isar.isarInventoryBatchs
+          .filter()
+          .serverIdEqualTo(batchId)
+          .findFirst();
+      if (local == null) return;
+      final back = units > local.consumedQty ? local.consumedQty : units;
+      if (back > 0) {
+        local.addQuantity(back, modifiedBy: 'write_off_rejected');
+      }
+      await isar.writeTxn(() => isar.isarInventoryBatchs.put(local));
+      try {
+        final server = (await remote
+                .getBatches(productId: productId)
+                .timeout(const Duration(seconds: 8)))
+            .where((json) => json['id']?.toString() == batchId)
+            .toList();
+        if (server.isEmpty) return;
+        final fresh = IsarInventoryBatch.fromEntity(
+            InventoryBatchModel.fromJson(server.first).toEntity());
+        await isar.writeTxn(
+            () => isar.isarInventoryBatchs.putAllByServerId([fresh]));
+      } catch (_) {
+        // Sin el lote del servidor queda la cuenta del equipo, ya corregida.
+      }
+    } catch (e) {
+      AppLogger.w('No se pudo devolver al lote $batchId lo descontado: $e', tag: 'SYNC');
+    }
   }
 
   /// Último aviso de "solo el administrador puede ajustar": varios ajustes
