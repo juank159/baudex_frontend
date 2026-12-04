@@ -24,6 +24,17 @@ class IsarInventoryBatch {
   late int currentQuantity;
   late int consumedQuantity;
 
+  // Cantidades exactas (con decimales). Los enteros de arriba se conservan
+  // (redondeados) para poder volver a una versión anterior de la app: en
+  // Isar no se cambia el tipo de una propiedad, solo se agregan.
+  double? originalQtyExact;
+  double? currentQtyExact;
+  double? consumedQtyExact;
+
+  // Farmacia: lote del fabricante y registro INVIMA con que se recibió.
+  String? supplierLotNumber;
+  String? sanitaryRegistry;
+
   late double unitCost;
   late double totalCost;
 
@@ -92,7 +103,41 @@ class IsarInventoryBatch {
     this.version = 0,
     this.lastModifiedAt,
     this.lastModifiedBy,
-  });
+    double? originalQtyExact,
+    double? currentQtyExact,
+    double? consumedQtyExact,
+    this.supplierLotNumber,
+    this.sanitaryRegistry,
+  })  : originalQtyExact = originalQtyExact ?? originalQuantity.toDouble(),
+        currentQtyExact = currentQtyExact ?? currentQuantity.toDouble(),
+        consumedQtyExact = consumedQtyExact ?? consumedQuantity.toDouble();
+
+  // ==================== CANTIDADES EXACTAS ====================
+
+  /// Lectura: la cantidad exacta si existe; si no, el entero. Si el entero
+  /// ya no corresponde a la exacta (lo cambió una versión anterior de la
+  /// app, que no conoce el campo exacto), manda el entero.
+  static double _read(double? exact, int whole) =>
+      (exact != null && exact.round() == whole) ? exact : whole.toDouble();
+
+  @ignore
+  double get originalQty => _read(originalQtyExact, originalQuantity);
+
+  @ignore
+  double get currentQty => _read(currentQtyExact, currentQuantity);
+
+  @ignore
+  double get consumedQty => _read(consumedQtyExact, consumedQuantity);
+
+  /// Escritura: siempre los dos (el exacto y el entero redondeado).
+  void _writeQuantities({required double current, required double consumed}) {
+    final original = originalQty;
+    originalQtyExact = original;
+    currentQtyExact = current;
+    consumedQtyExact = consumed;
+    currentQuantity = current.round();
+    consumedQuantity = consumed.round();
+  }
 
   // ==================== MAPPERS ====================
 
@@ -123,6 +168,11 @@ class IsarInventoryBatch {
       updatedAt: entity.updatedAt,
       isSynced: true, // Asumimos que viene del servidor sincronizado
       lastSyncAt: DateTime.now(),
+      originalQtyExact: entity.originalQuantityExact,
+      currentQtyExact: entity.currentQuantityExact,
+      consumedQtyExact: entity.consumedQuantityExact,
+      supplierLotNumber: entity.supplierLotNumber,
+      sanitaryRegistry: entity.sanitaryRegistry,
     );
   }
 
@@ -151,6 +201,11 @@ class IsarInventoryBatch {
       notes: notes,
       createdAt: createdAt,
       updatedAt: updatedAt,
+      originalQuantityExact: originalQty,
+      currentQuantityExact: currentQty,
+      consumedQuantityExact: consumedQty,
+      supplierLotNumber: supplierLotNumber,
+      sanitaryRegistry: sanitaryRegistry,
     );
   }
 
@@ -273,12 +328,12 @@ class IsarInventoryBatch {
   }
 
   /// Actualizar cantidad actual
-  void updateQuantity(int newQuantity, {String? modifiedBy}) {
-    currentQuantity = newQuantity;
-    consumedQuantity = originalQuantity - currentQuantity;
+  void updateQuantity(num newQuantity, {String? modifiedBy}) {
+    final current = newQuantity.toDouble();
+    _writeQuantities(current: current, consumed: originalQty - current);
 
     // Actualizar estado si se agotó
-    if (currentQuantity == 0) {
+    if (currentQty <= _epsilon) {
       status = IsarInventoryBatchStatus.depleted;
     } else if (status == IsarInventoryBatchStatus.depleted) {
       // Si tenía stock agotado pero ahora tiene, reactivar
@@ -288,16 +343,20 @@ class IsarInventoryBatch {
     incrementVersion(modifiedBy: modifiedBy);
   }
 
-  /// Consumir cantidad del lote
-  void consume(int quantity, {String? modifiedBy}) {
-    if (quantity > currentQuantity) {
+  static const double _epsilon = 1e-9;
+
+  /// Consumir cantidad del lote (acepta decimales).
+  void consume(num quantity, {String? modifiedBy}) {
+    final current = currentQty;
+    // Quien todavía calcula con el entero puede pedir hasta el redondeo
+    // (p. ej. 3 de un lote con 2,6): se toma lo que hay.
+    if (quantity > current + _epsilon && quantity > currentQuantity) {
       throw Exception('No hay suficiente stock en el lote');
     }
+    final take = quantity > current ? current : quantity.toDouble();
+    _writeQuantities(current: current - take, consumed: consumedQty + take);
 
-    currentQuantity -= quantity;
-    consumedQuantity += quantity;
-
-    if (currentQuantity == 0) {
+    if (currentQty <= _epsilon) {
       status = IsarInventoryBatchStatus.depleted;
     }
 
@@ -305,12 +364,12 @@ class IsarInventoryBatch {
   }
 
   /// Agregar cantidad al lote (devolución, ajuste positivo)
-  void addQuantity(int quantity, {String? modifiedBy}) {
-    currentQuantity += quantity;
-    consumedQuantity = originalQuantity - currentQuantity;
+  void addQuantity(num quantity, {String? modifiedBy}) {
+    final current = currentQty + quantity;
+    _writeQuantities(current: current, consumed: originalQty - current);
 
     // Si estaba agotado, reactivar
-    if (status == IsarInventoryBatchStatus.depleted && currentQuantity > 0) {
+    if (status == IsarInventoryBatchStatus.depleted && currentQty > _epsilon) {
       status = IsarInventoryBatchStatus.active;
     }
 

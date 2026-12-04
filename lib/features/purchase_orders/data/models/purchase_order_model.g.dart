@@ -53,6 +53,8 @@ PurchaseOrderModel _$PurchaseOrderModelFromJson(Map<String, dynamic> json) =>
       purchaseCurrencyAmount:
           (json['purchaseCurrencyAmount'] as num?)?.toDouble(),
       exchangeRate: (json['exchangeRate'] as num?)?.toDouble(),
+      supplierInvoiceNumber: json['supplierInvoiceNumber'] as String?,
+      supplierInvoiceDate: json['supplierInvoiceDate'] as String?,
     );
 
 Map<String, dynamic> _$PurchaseOrderModelToJson(PurchaseOrderModel instance) =>
@@ -96,6 +98,8 @@ Map<String, dynamic> _$PurchaseOrderModelToJson(PurchaseOrderModel instance) =>
       'purchaseCurrency': instance.purchaseCurrency,
       'purchaseCurrencyAmount': instance.purchaseCurrencyAmount,
       'exchangeRate': instance.exchangeRate,
+      'supplierInvoiceNumber': instance.supplierInvoiceNumber,
+      'supplierInvoiceDate': instance.supplierInvoiceDate,
     };
 
 PurchaseOrderItemModel _$PurchaseOrderItemModelFromJson(

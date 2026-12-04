@@ -47,168 +47,178 @@ const IsarProductSchema = CollectionSchema(
       name: r'description',
       type: IsarType.string,
     ),
-    r'hasRetention': PropertySchema(
+    r'hasExpirationTracking': PropertySchema(
       id: 6,
+      name: r'hasExpirationTracking',
+      type: IsarType.bool,
+    ),
+    r'hasRetention': PropertySchema(
+      id: 7,
       name: r'hasRetention',
       type: IsarType.bool,
     ),
     r'height': PropertySchema(
-      id: 7,
+      id: 8,
       name: r'height',
       type: IsarType.double,
     ),
     r'images': PropertySchema(
-      id: 8,
+      id: 9,
       name: r'images',
       type: IsarType.stringList,
     ),
     r'isActive': PropertySchema(
-      id: 9,
+      id: 10,
       name: r'isActive',
       type: IsarType.bool,
     ),
     r'isDeleted': PropertySchema(
-      id: 10,
+      id: 11,
       name: r'isDeleted',
       type: IsarType.bool,
     ),
     r'isLowStock': PropertySchema(
-      id: 11,
+      id: 12,
       name: r'isLowStock',
       type: IsarType.bool,
     ),
     r'isSynced': PropertySchema(
-      id: 12,
+      id: 13,
       name: r'isSynced',
       type: IsarType.bool,
     ),
     r'isTaxable': PropertySchema(
-      id: 13,
+      id: 14,
       name: r'isTaxable',
       type: IsarType.bool,
     ),
     r'lastModifiedAt': PropertySchema(
-      id: 14,
+      id: 15,
       name: r'lastModifiedAt',
       type: IsarType.dateTime,
     ),
     r'lastModifiedBy': PropertySchema(
-      id: 15,
+      id: 16,
       name: r'lastModifiedBy',
       type: IsarType.string,
     ),
     r'lastSyncAt': PropertySchema(
-      id: 16,
+      id: 17,
       name: r'lastSyncAt',
       type: IsarType.dateTime,
     ),
     r'length': PropertySchema(
-      id: 17,
+      id: 18,
       name: r'length',
       type: IsarType.double,
     ),
     r'metadataJson': PropertySchema(
-      id: 18,
+      id: 19,
       name: r'metadataJson',
       type: IsarType.string,
     ),
     r'minStock': PropertySchema(
-      id: 19,
+      id: 20,
       name: r'minStock',
       type: IsarType.double,
     ),
     r'name': PropertySchema(
-      id: 20,
+      id: 21,
       name: r'name',
       type: IsarType.string,
     ),
     r'needsSync': PropertySchema(
-      id: 21,
+      id: 22,
       name: r'needsSync',
       type: IsarType.bool,
     ),
     r'prices': PropertySchema(
-      id: 22,
+      id: 23,
       name: r'prices',
       type: IsarType.objectList,
       target: r'IsarProductPrice',
     ),
     r'retentionCategory': PropertySchema(
-      id: 23,
+      id: 24,
       name: r'retentionCategory',
       type: IsarType.string,
       enumMap: _IsarProductretentionCategoryEnumValueMap,
     ),
     r'retentionRate': PropertySchema(
-      id: 24,
+      id: 25,
       name: r'retentionRate',
       type: IsarType.double,
     ),
+    r'sanitaryRegistry': PropertySchema(
+      id: 26,
+      name: r'sanitaryRegistry',
+      type: IsarType.string,
+    ),
     r'serverId': PropertySchema(
-      id: 25,
+      id: 27,
       name: r'serverId',
       type: IsarType.string,
     ),
     r'sku': PropertySchema(
-      id: 26,
+      id: 28,
       name: r'sku',
       type: IsarType.string,
     ),
     r'status': PropertySchema(
-      id: 27,
+      id: 29,
       name: r'status',
       type: IsarType.string,
       enumMap: _IsarProductstatusEnumValueMap,
     ),
     r'stock': PropertySchema(
-      id: 28,
+      id: 30,
       name: r'stock',
       type: IsarType.double,
     ),
     r'taxCategory': PropertySchema(
-      id: 29,
+      id: 31,
       name: r'taxCategory',
       type: IsarType.string,
       enumMap: _IsarProducttaxCategoryEnumValueMap,
     ),
     r'taxDescription': PropertySchema(
-      id: 30,
+      id: 32,
       name: r'taxDescription',
       type: IsarType.string,
     ),
     r'taxRate': PropertySchema(
-      id: 31,
+      id: 33,
       name: r'taxRate',
       type: IsarType.double,
     ),
     r'type': PropertySchema(
-      id: 32,
+      id: 34,
       name: r'type',
       type: IsarType.string,
       enumMap: _IsarProducttypeEnumValueMap,
     ),
     r'unit': PropertySchema(
-      id: 33,
+      id: 35,
       name: r'unit',
       type: IsarType.string,
     ),
     r'updatedAt': PropertySchema(
-      id: 34,
+      id: 36,
       name: r'updatedAt',
       type: IsarType.dateTime,
     ),
     r'version': PropertySchema(
-      id: 35,
+      id: 37,
       name: r'version',
       type: IsarType.long,
     ),
     r'weight': PropertySchema(
-      id: 36,
+      id: 38,
       name: r'weight',
       type: IsarType.double,
     ),
     r'width': PropertySchema(
-      id: 37,
+      id: 39,
       name: r'width',
       type: IsarType.double,
     )
@@ -358,6 +368,12 @@ int _isarProductEstimateSize(
       bytesCount += 3 + value.name.length * 3;
     }
   }
+  {
+    final value = object.sanitaryRegistry;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
   bytesCount += 3 + object.serverId.length * 3;
   bytesCount += 3 + object.sku.length * 3;
   bytesCount += 3 + object.status.name.length * 3;
@@ -390,43 +406,45 @@ void _isarProductSerialize(
   writer.writeString(offsets[3], object.createdById);
   writer.writeDateTime(offsets[4], object.deletedAt);
   writer.writeString(offsets[5], object.description);
-  writer.writeBool(offsets[6], object.hasRetention);
-  writer.writeDouble(offsets[7], object.height);
-  writer.writeStringList(offsets[8], object.images);
-  writer.writeBool(offsets[9], object.isActive);
-  writer.writeBool(offsets[10], object.isDeleted);
-  writer.writeBool(offsets[11], object.isLowStock);
-  writer.writeBool(offsets[12], object.isSynced);
-  writer.writeBool(offsets[13], object.isTaxable);
-  writer.writeDateTime(offsets[14], object.lastModifiedAt);
-  writer.writeString(offsets[15], object.lastModifiedBy);
-  writer.writeDateTime(offsets[16], object.lastSyncAt);
-  writer.writeDouble(offsets[17], object.length);
-  writer.writeString(offsets[18], object.metadataJson);
-  writer.writeDouble(offsets[19], object.minStock);
-  writer.writeString(offsets[20], object.name);
-  writer.writeBool(offsets[21], object.needsSync);
+  writer.writeBool(offsets[6], object.hasExpirationTracking);
+  writer.writeBool(offsets[7], object.hasRetention);
+  writer.writeDouble(offsets[8], object.height);
+  writer.writeStringList(offsets[9], object.images);
+  writer.writeBool(offsets[10], object.isActive);
+  writer.writeBool(offsets[11], object.isDeleted);
+  writer.writeBool(offsets[12], object.isLowStock);
+  writer.writeBool(offsets[13], object.isSynced);
+  writer.writeBool(offsets[14], object.isTaxable);
+  writer.writeDateTime(offsets[15], object.lastModifiedAt);
+  writer.writeString(offsets[16], object.lastModifiedBy);
+  writer.writeDateTime(offsets[17], object.lastSyncAt);
+  writer.writeDouble(offsets[18], object.length);
+  writer.writeString(offsets[19], object.metadataJson);
+  writer.writeDouble(offsets[20], object.minStock);
+  writer.writeString(offsets[21], object.name);
+  writer.writeBool(offsets[22], object.needsSync);
   writer.writeObjectList<IsarProductPrice>(
-    offsets[22],
+    offsets[23],
     allOffsets,
     IsarProductPriceSchema.serialize,
     object.prices,
   );
-  writer.writeString(offsets[23], object.retentionCategory?.name);
-  writer.writeDouble(offsets[24], object.retentionRate);
-  writer.writeString(offsets[25], object.serverId);
-  writer.writeString(offsets[26], object.sku);
-  writer.writeString(offsets[27], object.status.name);
-  writer.writeDouble(offsets[28], object.stock);
-  writer.writeString(offsets[29], object.taxCategory.name);
-  writer.writeString(offsets[30], object.taxDescription);
-  writer.writeDouble(offsets[31], object.taxRate);
-  writer.writeString(offsets[32], object.type.name);
-  writer.writeString(offsets[33], object.unit);
-  writer.writeDateTime(offsets[34], object.updatedAt);
-  writer.writeLong(offsets[35], object.version);
-  writer.writeDouble(offsets[36], object.weight);
-  writer.writeDouble(offsets[37], object.width);
+  writer.writeString(offsets[24], object.retentionCategory?.name);
+  writer.writeDouble(offsets[25], object.retentionRate);
+  writer.writeString(offsets[26], object.sanitaryRegistry);
+  writer.writeString(offsets[27], object.serverId);
+  writer.writeString(offsets[28], object.sku);
+  writer.writeString(offsets[29], object.status.name);
+  writer.writeDouble(offsets[30], object.stock);
+  writer.writeString(offsets[31], object.taxCategory.name);
+  writer.writeString(offsets[32], object.taxDescription);
+  writer.writeDouble(offsets[33], object.taxRate);
+  writer.writeString(offsets[34], object.type.name);
+  writer.writeString(offsets[35], object.unit);
+  writer.writeDateTime(offsets[36], object.updatedAt);
+  writer.writeLong(offsets[37], object.version);
+  writer.writeDouble(offsets[38], object.weight);
+  writer.writeDouble(offsets[39], object.width);
 }
 
 IsarProduct _isarProductDeserialize(
@@ -442,48 +460,50 @@ IsarProduct _isarProductDeserialize(
   object.createdById = reader.readStringOrNull(offsets[3]);
   object.deletedAt = reader.readDateTimeOrNull(offsets[4]);
   object.description = reader.readStringOrNull(offsets[5]);
-  object.hasRetention = reader.readBool(offsets[6]);
-  object.height = reader.readDoubleOrNull(offsets[7]);
+  object.hasExpirationTracking = reader.readBoolOrNull(offsets[6]);
+  object.hasRetention = reader.readBool(offsets[7]);
+  object.height = reader.readDoubleOrNull(offsets[8]);
   object.id = id;
-  object.images = reader.readStringList(offsets[8]);
-  object.isSynced = reader.readBool(offsets[12]);
-  object.isTaxable = reader.readBool(offsets[13]);
-  object.lastModifiedAt = reader.readDateTimeOrNull(offsets[14]);
-  object.lastModifiedBy = reader.readStringOrNull(offsets[15]);
-  object.lastSyncAt = reader.readDateTimeOrNull(offsets[16]);
-  object.length = reader.readDoubleOrNull(offsets[17]);
-  object.metadataJson = reader.readStringOrNull(offsets[18]);
-  object.minStock = reader.readDouble(offsets[19]);
-  object.name = reader.readString(offsets[20]);
+  object.images = reader.readStringList(offsets[9]);
+  object.isSynced = reader.readBool(offsets[13]);
+  object.isTaxable = reader.readBool(offsets[14]);
+  object.lastModifiedAt = reader.readDateTimeOrNull(offsets[15]);
+  object.lastModifiedBy = reader.readStringOrNull(offsets[16]);
+  object.lastSyncAt = reader.readDateTimeOrNull(offsets[17]);
+  object.length = reader.readDoubleOrNull(offsets[18]);
+  object.metadataJson = reader.readStringOrNull(offsets[19]);
+  object.minStock = reader.readDouble(offsets[20]);
+  object.name = reader.readString(offsets[21]);
   object.prices = reader.readObjectList<IsarProductPrice>(
-        offsets[22],
+        offsets[23],
         IsarProductPriceSchema.deserialize,
         allOffsets,
         IsarProductPrice(),
       ) ??
       [];
   object.retentionCategory = _IsarProductretentionCategoryValueEnumMap[
-      reader.readStringOrNull(offsets[23])];
-  object.retentionRate = reader.readDoubleOrNull(offsets[24]);
-  object.serverId = reader.readString(offsets[25]);
-  object.sku = reader.readString(offsets[26]);
+      reader.readStringOrNull(offsets[24])];
+  object.retentionRate = reader.readDoubleOrNull(offsets[25]);
+  object.sanitaryRegistry = reader.readStringOrNull(offsets[26]);
+  object.serverId = reader.readString(offsets[27]);
+  object.sku = reader.readString(offsets[28]);
   object.status =
-      _IsarProductstatusValueEnumMap[reader.readStringOrNull(offsets[27])] ??
+      _IsarProductstatusValueEnumMap[reader.readStringOrNull(offsets[29])] ??
           IsarProductStatus.active;
-  object.stock = reader.readDouble(offsets[28]);
+  object.stock = reader.readDouble(offsets[30]);
   object.taxCategory = _IsarProducttaxCategoryValueEnumMap[
-          reader.readStringOrNull(offsets[29])] ??
+          reader.readStringOrNull(offsets[31])] ??
       IsarTaxCategory.iva;
-  object.taxDescription = reader.readStringOrNull(offsets[30]);
-  object.taxRate = reader.readDouble(offsets[31]);
+  object.taxDescription = reader.readStringOrNull(offsets[32]);
+  object.taxRate = reader.readDouble(offsets[33]);
   object.type =
-      _IsarProducttypeValueEnumMap[reader.readStringOrNull(offsets[32])] ??
+      _IsarProducttypeValueEnumMap[reader.readStringOrNull(offsets[34])] ??
           IsarProductType.product;
-  object.unit = reader.readStringOrNull(offsets[33]);
-  object.updatedAt = reader.readDateTime(offsets[34]);
-  object.version = reader.readLong(offsets[35]);
-  object.weight = reader.readDoubleOrNull(offsets[36]);
-  object.width = reader.readDoubleOrNull(offsets[37]);
+  object.unit = reader.readStringOrNull(offsets[35]);
+  object.updatedAt = reader.readDateTime(offsets[36]);
+  object.version = reader.readLong(offsets[37]);
+  object.weight = reader.readDoubleOrNull(offsets[38]);
+  object.width = reader.readDoubleOrNull(offsets[39]);
   return object;
 }
 
@@ -507,13 +527,13 @@ P _isarProductDeserializeProp<P>(
     case 5:
       return (reader.readStringOrNull(offset)) as P;
     case 6:
-      return (reader.readBool(offset)) as P;
+      return (reader.readBoolOrNull(offset)) as P;
     case 7:
-      return (reader.readDoubleOrNull(offset)) as P;
-    case 8:
-      return (reader.readStringList(offset)) as P;
-    case 9:
       return (reader.readBool(offset)) as P;
+    case 8:
+      return (reader.readDoubleOrNull(offset)) as P;
+    case 9:
+      return (reader.readStringList(offset)) as P;
     case 10:
       return (reader.readBool(offset)) as P;
     case 11:
@@ -523,22 +543,24 @@ P _isarProductDeserializeProp<P>(
     case 13:
       return (reader.readBool(offset)) as P;
     case 14:
-      return (reader.readDateTimeOrNull(offset)) as P;
-    case 15:
-      return (reader.readStringOrNull(offset)) as P;
-    case 16:
-      return (reader.readDateTimeOrNull(offset)) as P;
-    case 17:
-      return (reader.readDoubleOrNull(offset)) as P;
-    case 18:
-      return (reader.readStringOrNull(offset)) as P;
-    case 19:
-      return (reader.readDouble(offset)) as P;
-    case 20:
-      return (reader.readString(offset)) as P;
-    case 21:
       return (reader.readBool(offset)) as P;
+    case 15:
+      return (reader.readDateTimeOrNull(offset)) as P;
+    case 16:
+      return (reader.readStringOrNull(offset)) as P;
+    case 17:
+      return (reader.readDateTimeOrNull(offset)) as P;
+    case 18:
+      return (reader.readDoubleOrNull(offset)) as P;
+    case 19:
+      return (reader.readStringOrNull(offset)) as P;
+    case 20:
+      return (reader.readDouble(offset)) as P;
+    case 21:
+      return (reader.readString(offset)) as P;
     case 22:
+      return (reader.readBool(offset)) as P;
+    case 23:
       return (reader.readObjectList<IsarProductPrice>(
             offset,
             IsarProductPriceSchema.deserialize,
@@ -546,40 +568,42 @@ P _isarProductDeserializeProp<P>(
             IsarProductPrice(),
           ) ??
           []) as P;
-    case 23:
+    case 24:
       return (_IsarProductretentionCategoryValueEnumMap[
           reader.readStringOrNull(offset)]) as P;
-    case 24:
-      return (reader.readDoubleOrNull(offset)) as P;
     case 25:
-      return (reader.readString(offset)) as P;
+      return (reader.readDoubleOrNull(offset)) as P;
     case 26:
-      return (reader.readString(offset)) as P;
+      return (reader.readStringOrNull(offset)) as P;
     case 27:
+      return (reader.readString(offset)) as P;
+    case 28:
+      return (reader.readString(offset)) as P;
+    case 29:
       return (_IsarProductstatusValueEnumMap[reader.readStringOrNull(offset)] ??
           IsarProductStatus.active) as P;
-    case 28:
+    case 30:
       return (reader.readDouble(offset)) as P;
-    case 29:
+    case 31:
       return (_IsarProducttaxCategoryValueEnumMap[
               reader.readStringOrNull(offset)] ??
           IsarTaxCategory.iva) as P;
-    case 30:
-      return (reader.readStringOrNull(offset)) as P;
-    case 31:
-      return (reader.readDouble(offset)) as P;
     case 32:
+      return (reader.readStringOrNull(offset)) as P;
+    case 33:
+      return (reader.readDouble(offset)) as P;
+    case 34:
       return (_IsarProducttypeValueEnumMap[reader.readStringOrNull(offset)] ??
           IsarProductType.product) as P;
-    case 33:
-      return (reader.readStringOrNull(offset)) as P;
-    case 34:
-      return (reader.readDateTime(offset)) as P;
     case 35:
-      return (reader.readLong(offset)) as P;
+      return (reader.readStringOrNull(offset)) as P;
     case 36:
-      return (reader.readDoubleOrNull(offset)) as P;
+      return (reader.readDateTime(offset)) as P;
     case 37:
+      return (reader.readLong(offset)) as P;
+    case 38:
+      return (reader.readDoubleOrNull(offset)) as P;
+    case 39:
       return (reader.readDoubleOrNull(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -1746,6 +1770,34 @@ extension IsarProductQueryFilter
       return query.addFilterCondition(FilterCondition.greaterThan(
         property: r'description',
         value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<IsarProduct, IsarProduct, QAfterFilterCondition>
+      hasExpirationTrackingIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(const FilterCondition.isNull(
+        property: r'hasExpirationTracking',
+      ));
+    });
+  }
+
+  QueryBuilder<IsarProduct, IsarProduct, QAfterFilterCondition>
+      hasExpirationTrackingIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(const FilterCondition.isNotNull(
+        property: r'hasExpirationTracking',
+      ));
+    });
+  }
+
+  QueryBuilder<IsarProduct, IsarProduct, QAfterFilterCondition>
+      hasExpirationTrackingEqualTo(bool? value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'hasExpirationTracking',
+        value: value,
       ));
     });
   }
@@ -3253,6 +3305,160 @@ extension IsarProductQueryFilter
     });
   }
 
+  QueryBuilder<IsarProduct, IsarProduct, QAfterFilterCondition>
+      sanitaryRegistryIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(const FilterCondition.isNull(
+        property: r'sanitaryRegistry',
+      ));
+    });
+  }
+
+  QueryBuilder<IsarProduct, IsarProduct, QAfterFilterCondition>
+      sanitaryRegistryIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(const FilterCondition.isNotNull(
+        property: r'sanitaryRegistry',
+      ));
+    });
+  }
+
+  QueryBuilder<IsarProduct, IsarProduct, QAfterFilterCondition>
+      sanitaryRegistryEqualTo(
+    String? value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'sanitaryRegistry',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<IsarProduct, IsarProduct, QAfterFilterCondition>
+      sanitaryRegistryGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'sanitaryRegistry',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<IsarProduct, IsarProduct, QAfterFilterCondition>
+      sanitaryRegistryLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'sanitaryRegistry',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<IsarProduct, IsarProduct, QAfterFilterCondition>
+      sanitaryRegistryBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'sanitaryRegistry',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<IsarProduct, IsarProduct, QAfterFilterCondition>
+      sanitaryRegistryStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.startsWith(
+        property: r'sanitaryRegistry',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<IsarProduct, IsarProduct, QAfterFilterCondition>
+      sanitaryRegistryEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.endsWith(
+        property: r'sanitaryRegistry',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<IsarProduct, IsarProduct, QAfterFilterCondition>
+      sanitaryRegistryContains(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.contains(
+        property: r'sanitaryRegistry',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<IsarProduct, IsarProduct, QAfterFilterCondition>
+      sanitaryRegistryMatches(String pattern, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.matches(
+        property: r'sanitaryRegistry',
+        wildcard: pattern,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<IsarProduct, IsarProduct, QAfterFilterCondition>
+      sanitaryRegistryIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'sanitaryRegistry',
+        value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<IsarProduct, IsarProduct, QAfterFilterCondition>
+      sanitaryRegistryIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        property: r'sanitaryRegistry',
+        value: '',
+      ));
+    });
+  }
+
   QueryBuilder<IsarProduct, IsarProduct, QAfterFilterCondition> serverIdEqualTo(
     String value, {
     bool caseSensitive = true,
@@ -4706,6 +4912,20 @@ extension IsarProductQuerySortBy
     });
   }
 
+  QueryBuilder<IsarProduct, IsarProduct, QAfterSortBy>
+      sortByHasExpirationTracking() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'hasExpirationTracking', Sort.asc);
+    });
+  }
+
+  QueryBuilder<IsarProduct, IsarProduct, QAfterSortBy>
+      sortByHasExpirationTrackingDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'hasExpirationTracking', Sort.desc);
+    });
+  }
+
   QueryBuilder<IsarProduct, IsarProduct, QAfterSortBy> sortByHasRetention() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'hasRetention', Sort.asc);
@@ -4914,6 +5134,20 @@ extension IsarProductQuerySortBy
       sortByRetentionRateDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'retentionRate', Sort.desc);
+    });
+  }
+
+  QueryBuilder<IsarProduct, IsarProduct, QAfterSortBy>
+      sortBySanitaryRegistry() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'sanitaryRegistry', Sort.asc);
+    });
+  }
+
+  QueryBuilder<IsarProduct, IsarProduct, QAfterSortBy>
+      sortBySanitaryRegistryDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'sanitaryRegistry', Sort.desc);
     });
   }
 
@@ -5149,6 +5383,20 @@ extension IsarProductQuerySortThenBy
     });
   }
 
+  QueryBuilder<IsarProduct, IsarProduct, QAfterSortBy>
+      thenByHasExpirationTracking() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'hasExpirationTracking', Sort.asc);
+    });
+  }
+
+  QueryBuilder<IsarProduct, IsarProduct, QAfterSortBy>
+      thenByHasExpirationTrackingDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'hasExpirationTracking', Sort.desc);
+    });
+  }
+
   QueryBuilder<IsarProduct, IsarProduct, QAfterSortBy> thenByHasRetention() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'hasRetention', Sort.asc);
@@ -5372,6 +5620,20 @@ extension IsarProductQuerySortThenBy
     });
   }
 
+  QueryBuilder<IsarProduct, IsarProduct, QAfterSortBy>
+      thenBySanitaryRegistry() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'sanitaryRegistry', Sort.asc);
+    });
+  }
+
+  QueryBuilder<IsarProduct, IsarProduct, QAfterSortBy>
+      thenBySanitaryRegistryDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'sanitaryRegistry', Sort.desc);
+    });
+  }
+
   QueryBuilder<IsarProduct, IsarProduct, QAfterSortBy> thenByServerId() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'serverId', Sort.asc);
@@ -5572,6 +5834,13 @@ extension IsarProductQueryWhereDistinct
     });
   }
 
+  QueryBuilder<IsarProduct, IsarProduct, QDistinct>
+      distinctByHasExpirationTracking() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'hasExpirationTracking');
+    });
+  }
+
   QueryBuilder<IsarProduct, IsarProduct, QDistinct> distinctByHasRetention() {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'hasRetention');
@@ -5683,6 +5952,14 @@ extension IsarProductQueryWhereDistinct
   QueryBuilder<IsarProduct, IsarProduct, QDistinct> distinctByRetentionRate() {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'retentionRate');
+    });
+  }
+
+  QueryBuilder<IsarProduct, IsarProduct, QDistinct> distinctBySanitaryRegistry(
+      {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'sanitaryRegistry',
+          caseSensitive: caseSensitive);
     });
   }
 
@@ -5817,6 +6094,13 @@ extension IsarProductQueryProperty
     });
   }
 
+  QueryBuilder<IsarProduct, bool?, QQueryOperations>
+      hasExpirationTrackingProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'hasExpirationTracking');
+    });
+  }
+
   QueryBuilder<IsarProduct, bool, QQueryOperations> hasRetentionProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'hasRetention');
@@ -5932,6 +6216,13 @@ extension IsarProductQueryProperty
   QueryBuilder<IsarProduct, double?, QQueryOperations> retentionRateProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'retentionRate');
+    });
+  }
+
+  QueryBuilder<IsarProduct, String?, QQueryOperations>
+      sanitaryRegistryProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'sanitaryRegistry');
     });
   }
 

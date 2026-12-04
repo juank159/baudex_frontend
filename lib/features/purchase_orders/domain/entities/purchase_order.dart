@@ -89,6 +89,10 @@ class PurchaseOrder extends Equatable {
   final double? purchaseCurrencyAmount;
   final double? exchangeRate;
 
+  // Factura del proveedor con que llegó la mercancía (farmacia).
+  final String? supplierInvoiceNumber;
+  final DateTime? supplierInvoiceDate;
+
   const PurchaseOrder({
     required this.id,
     this.orderNumber,
@@ -120,6 +124,8 @@ class PurchaseOrder extends Equatable {
     this.purchaseCurrency,
     this.purchaseCurrencyAmount,
     this.exchangeRate,
+    this.supplierInvoiceNumber,
+    this.supplierInvoiceDate,
   });
 
   bool get isForeignCurrency => purchaseCurrency != null;
@@ -156,6 +162,8 @@ class PurchaseOrder extends Equatable {
         purchaseCurrency,
         purchaseCurrencyAmount,
         exchangeRate,
+        supplierInvoiceNumber,
+        supplierInvoiceDate,
       ];
 
   // Computed properties
@@ -307,6 +315,8 @@ class PurchaseOrder extends Equatable {
       approvedAt: approvedAt ?? this.approvedAt,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      supplierInvoiceNumber: supplierInvoiceNumber,
+      supplierInvoiceDate: supplierInvoiceDate,
     );
   }
 }

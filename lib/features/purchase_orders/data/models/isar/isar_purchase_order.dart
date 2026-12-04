@@ -3,6 +3,7 @@ import 'package:baudex_desktop/app/data/local/enums/isar_enums.dart';
 import 'package:baudex_desktop/features/purchase_orders/domain/entities/purchase_order.dart';
 import 'package:isar/isar.dart';
 import 'dart:convert';
+import 'package:baudex_desktop/features/inventory/domain/rules/batch_expiry_rules.dart';
 import 'isar_purchase_order_item.dart';
 
 part 'isar_purchase_order.g.dart';
@@ -46,6 +47,10 @@ class IsarPurchaseOrder {
   String? purchaseCurrency;
   double? purchaseCurrencyAmount;
   double? exchangeRate;
+
+  // Factura del proveedor con que llegó la mercancía (farmacia).
+  String? supplierInvoiceNumber;
+  DateTime? supplierInvoiceDate;
 
   // Items como relación (IsarLinks)
   final items = IsarLinks<IsarPurchaseOrderItem>();
@@ -117,6 +122,8 @@ class IsarPurchaseOrder {
     this.purchaseCurrency,
     this.purchaseCurrencyAmount,
     this.exchangeRate,
+    this.supplierInvoiceNumber,
+    this.supplierInvoiceDate,
   });
 
   // Mappers
@@ -154,6 +161,8 @@ class IsarPurchaseOrder {
       purchaseCurrency: entity.purchaseCurrency,
       purchaseCurrencyAmount: entity.purchaseCurrencyAmount,
       exchangeRate: entity.exchangeRate,
+      supplierInvoiceNumber: entity.supplierInvoiceNumber,
+      supplierInvoiceDate: entity.supplierInvoiceDate,
     );
 
     // NOTE: Items must be added via IsarLinks after saving the PurchaseOrder
@@ -195,6 +204,8 @@ class IsarPurchaseOrder {
       purchaseCurrency: model.purchaseCurrency,
       purchaseCurrencyAmount: model.purchaseCurrencyAmount,
       exchangeRate: model.exchangeRate,
+      supplierInvoiceNumber: model.supplierInvoiceNumber,
+      supplierInvoiceDate: parseCalendarDay(model.supplierInvoiceDate),
     );
   }
 
@@ -230,6 +241,8 @@ class IsarPurchaseOrder {
     purchaseCurrency = model.purchaseCurrency;
     purchaseCurrencyAmount = model.purchaseCurrencyAmount;
     exchangeRate = model.exchangeRate;
+    supplierInvoiceNumber = model.supplierInvoiceNumber;
+    supplierInvoiceDate = parseCalendarDay(model.supplierInvoiceDate);
   }
 
   PurchaseOrder toEntity() {
@@ -264,6 +277,8 @@ class IsarPurchaseOrder {
       purchaseCurrency: purchaseCurrency,
       purchaseCurrencyAmount: purchaseCurrencyAmount,
       exchangeRate: exchangeRate,
+      supplierInvoiceNumber: supplierInvoiceNumber,
+      supplierInvoiceDate: supplierInvoiceDate,
     );
   }
 
@@ -301,6 +316,8 @@ class IsarPurchaseOrder {
       purchaseCurrency: purchaseCurrency,
       purchaseCurrencyAmount: purchaseCurrencyAmount,
       exchangeRate: exchangeRate,
+      supplierInvoiceNumber: supplierInvoiceNumber,
+      supplierInvoiceDate: supplierInvoiceDate,
     );
   }
 

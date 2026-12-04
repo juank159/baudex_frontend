@@ -1,6 +1,7 @@
 // lib/features/purchase_orders/data/models/purchase_order_model.dart
 import 'package:json_annotation/json_annotation.dart';
 import '../../domain/entities/purchase_order.dart';
+import '../../../inventory/domain/rules/batch_expiry_rules.dart';
 
 part 'purchase_order_model.g.dart';
 
@@ -102,6 +103,10 @@ class PurchaseOrderModel {
   final double? purchaseCurrencyAmount;
   final double? exchangeRate;
 
+  // Factura del proveedor (farmacia). Fecha como YYYY-MM-DD.
+  final String? supplierInvoiceNumber;
+  final String? supplierInvoiceDate;
+
   const PurchaseOrderModel({
     required this.id,
     this.orderNumber,
@@ -142,6 +147,8 @@ class PurchaseOrderModel {
     this.purchaseCurrency,
     this.purchaseCurrencyAmount,
     this.exchangeRate,
+    this.supplierInvoiceNumber,
+    this.supplierInvoiceDate,
   });
 
   factory PurchaseOrderModel.fromJson(Map<String, dynamic> json) {
@@ -245,6 +252,8 @@ class PurchaseOrderModel {
         purchaseCurrency: purchaseCurrency,
         purchaseCurrencyAmount: purchaseCurrencyAmount,
         exchangeRate: exchangeRate,
+        supplierInvoiceNumber: supplierInvoiceNumber,
+        supplierInvoiceDate: parseCalendarDay(supplierInvoiceDate),
       );
     } catch (e) {
       rethrow;
@@ -292,6 +301,10 @@ class PurchaseOrderModel {
       purchaseCurrency: entity.purchaseCurrency,
       purchaseCurrencyAmount: entity.purchaseCurrencyAmount,
       exchangeRate: entity.exchangeRate,
+      supplierInvoiceNumber: entity.supplierInvoiceNumber,
+      supplierInvoiceDate: entity.supplierInvoiceDate == null
+          ? null
+          : calendarDayText(entity.supplierInvoiceDate!),
     );
   }
 

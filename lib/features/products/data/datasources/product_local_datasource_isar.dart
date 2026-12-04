@@ -81,6 +81,8 @@ class ProductLocalDataSourceIsar implements ProductLocalDataSource {
                   ..taxRate = product.taxRate
                   ..isTaxable = product.isTaxable
                   ..hasRetention = product.hasRetention
+                  ..hasExpirationTracking = product.hasExpirationTracking
+                  ..sanitaryRegistry = product.sanitaryRegistry
                   ..isSynced = true
                   ..metadataJson = _serializeProductData(product)
                   ..prices = product.prices?.map((p) => IsarProductPrice.fromModel(p)).toList() ?? []
@@ -112,6 +114,8 @@ class ProductLocalDataSourceIsar implements ProductLocalDataSource {
                   ..taxRate = product.taxRate
                   ..isTaxable = product.isTaxable
                   ..hasRetention = product.hasRetention
+                  ..hasExpirationTracking = product.hasExpirationTracking
+                  ..sanitaryRegistry = product.sanitaryRegistry
                   ..isSynced = true
                   ..metadataJson = _serializeProductData(product)
                   ..prices = product.prices?.map((p) => IsarProductPrice.fromModel(p)).toList() ?? []
@@ -186,6 +190,8 @@ class ProductLocalDataSourceIsar implements ProductLocalDataSource {
                 ..taxRate = product.taxRate
                 ..isTaxable = product.isTaxable
                 ..hasRetention = product.hasRetention
+                ..hasExpirationTracking = product.hasExpirationTracking
+                ..sanitaryRegistry = product.sanitaryRegistry
                 ..isSynced = true
                 ..metadataJson = _serializeProductData(product)
                 ..prices = product.prices?.map((p) => IsarProductPrice.fromModel(p)).toList() ?? []
@@ -217,6 +223,8 @@ class ProductLocalDataSourceIsar implements ProductLocalDataSource {
                 ..taxRate = product.taxRate
                 ..isTaxable = product.isTaxable
                 ..hasRetention = product.hasRetention
+                ..hasExpirationTracking = product.hasExpirationTracking
+                ..sanitaryRegistry = product.sanitaryRegistry
                 ..isSynced = true
                 ..metadataJson = _serializeProductData(product)
                 ..prices = product.prices?.map((p) => IsarProductPrice.fromModel(p)).toList() ?? []
@@ -510,6 +518,8 @@ class ProductLocalDataSourceIsar implements ProductLocalDataSource {
       taxRate: isarProduct.taxRate,
       isTaxable: isarProduct.isTaxable,
       hasRetention: isarProduct.hasRetention,
+      hasExpirationTracking: isarProduct.hasExpirationTracking,
+      sanitaryRegistry: isarProduct.sanitaryRegistry,
     );
   }
 
@@ -769,6 +779,8 @@ class ProductLocalDataSourceIsar implements ProductLocalDataSource {
             ..isTaxable = product.isTaxable
             ..taxDescription = product.taxDescription
             ..hasRetention = product.hasRetention
+            ..hasExpirationTracking = product.hasExpirationTracking
+            ..sanitaryRegistry = product.sanitaryRegistry
             ..isSynced = false // Marcar como no sincronizado
             ..version = 1; // ✅ Campo requerido
 
@@ -879,6 +891,8 @@ class ProductLocalDataSourceIsar implements ProductLocalDataSource {
       taxRate: isarProduct.taxRate,
       isTaxable: isarProduct.isTaxable,
       hasRetention: isarProduct.hasRetention,
+      hasExpirationTracking: isarProduct.hasExpirationTracking,
+      sanitaryRegistry: isarProduct.sanitaryRegistry,
     );
   }
 

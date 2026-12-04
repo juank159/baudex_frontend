@@ -40,6 +40,10 @@ class Product extends Equatable {
   final RetentionCategory? retentionCategory;
   final double? retentionRate;
   final bool hasRetention;
+
+  /// Farmacia: exige lote y vencimiento al recibirlo; registro INVIMA.
+  final bool? hasExpirationTracking;
+  final String? sanitaryRegistry;
   // ========== FIN CAMPOS FACTURACIÓN ELECTRÓNICA ==========
 
   const Product({
@@ -76,6 +80,8 @@ class Product extends Equatable {
     this.retentionCategory,
     this.retentionRate,
     this.hasRetention = false,
+    this.hasExpirationTracking,
+    this.sanitaryRegistry,
   });
 
   @override
@@ -110,6 +116,8 @@ class Product extends Equatable {
     retentionCategory,
     retentionRate,
     hasRetention,
+    hasExpirationTracking,
+    sanitaryRegistry,
   ];
 
   // ✅ GETTERS CORREGIDOS - SOLUCIÓN FINAL
@@ -181,6 +189,8 @@ class Product extends Equatable {
     RetentionCategory? retentionCategory,
     double? retentionRate,
     bool? hasRetention,
+    bool? hasExpirationTracking,
+    String? sanitaryRegistry,
   }) {
     return Product(
       id: id ?? this.id,
@@ -213,6 +223,9 @@ class Product extends Equatable {
       retentionCategory: retentionCategory ?? this.retentionCategory,
       retentionRate: retentionRate ?? this.retentionRate,
       hasRetention: hasRetention ?? this.hasRetention,
+      hasExpirationTracking:
+          hasExpirationTracking ?? this.hasExpirationTracking,
+      sanitaryRegistry: sanitaryRegistry ?? this.sanitaryRegistry,
     );
   }
 

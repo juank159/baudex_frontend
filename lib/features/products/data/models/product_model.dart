@@ -35,6 +35,8 @@ class ProductModel {
   final String? retentionCategory;
   final double? retentionRate;
   final bool hasRetention;
+  final bool? hasExpirationTracking;
+  final String? sanitaryRegistry;
   // ========== FIN CAMPOS FACTURACIÓN ELECTRÓNICA ==========
 
   const ProductModel({
@@ -68,6 +70,8 @@ class ProductModel {
     this.retentionCategory,
     this.retentionRate,
     this.hasRetention = false,
+    this.hasExpirationTracking,
+    this.sanitaryRegistry,
   });
 
   factory ProductModel.fromJson(Map<String, dynamic> json) {
@@ -140,6 +144,12 @@ class ProductModel {
         retentionRate:
             json['retentionRate'] != null ? _parseDouble(json['retentionRate']) : null,
         hasRetention: json['hasRetention'] as bool? ?? false,
+        hasExpirationTracking: json['hasExpirationTracking'] is bool
+            ? json['hasExpirationTracking'] as bool
+            : null,
+        sanitaryRegistry: json['sanitaryRegistry'] is String
+            ? json['sanitaryRegistry'] as String
+            : null,
       );
     } catch (e, stackTrace) {
       rethrow;
@@ -191,6 +201,9 @@ class ProductModel {
       'retentionCategory': retentionCategory,
       'retentionRate': retentionRate,
       'hasRetention': hasRetention,
+      if (hasExpirationTracking != null)
+        'hasExpirationTracking': hasExpirationTracking,
+      if (sanitaryRegistry != null) 'sanitaryRegistry': sanitaryRegistry,
     };
   }
 
@@ -228,6 +241,8 @@ class ProductModel {
       retentionCategory: RetentionCategory.fromString(retentionCategory),
       retentionRate: retentionRate,
       hasRetention: hasRetention,
+      hasExpirationTracking: hasExpirationTracking,
+      sanitaryRegistry: sanitaryRegistry,
     );
   }
 
@@ -274,6 +289,8 @@ class ProductModel {
       retentionCategory: product.retentionCategory?.value,
       retentionRate: product.retentionRate,
       hasRetention: product.hasRetention,
+      hasExpirationTracking: product.hasExpirationTracking,
+      sanitaryRegistry: product.sanitaryRegistry,
     );
   }
 

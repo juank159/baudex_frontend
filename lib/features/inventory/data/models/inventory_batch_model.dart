@@ -1,5 +1,6 @@
 // lib/features/inventory/data/models/inventory_batch_model.dart
 import '../../domain/entities/inventory_batch.dart';
+import '../../domain/rules/batch_expiry_rules.dart';
 
 class InventoryBatchModel {
   final String id;
@@ -7,8 +8,9 @@ class InventoryBatchModel {
   final String? productName;
   final String? productSku;
   final String batchNumber;
-  final int originalQuantity;
-  final int currentQuantity;
+  // Con decimales, como los manda el servidor (antes se truncaban a entero).
+  final double originalQuantity;
+  final double currentQuantity;
   final double unitCost;
   final DateTime entryDate;
   final DateTime? expiryDate;
@@ -22,6 +24,8 @@ class InventoryBatchModel {
   final String status;
   final DateTime createdAt;
   final DateTime updatedAt;
+  final String? supplierLotNumber;
+  final String? sanitaryRegistry;
 
   const InventoryBatchModel({
     required this.id,
@@ -44,6 +48,8 @@ class InventoryBatchModel {
     required this.status,
     required this.createdAt,
     required this.updatedAt,
+    this.supplierLotNumber,
+    this.sanitaryRegistry,
   });
 
   factory InventoryBatchModel.fromJson(Map<String, dynamic> json) {
@@ -59,11 +65,12 @@ class InventoryBatchModel {
       productName: json['product_name'] ?? json['product']?['name'],
       productSku: json['product_sku'] ?? json['product']?['sku'],
       batchNumber: json['batchNumber'],
-      originalQuantity: double.parse(json['originalQuantity']?.toString() ?? '0').toInt(),
-      currentQuantity: double.parse(json['currentQuantity']?.toString() ?? '0').toInt(),
+      originalQuantity: double.parse(json['originalQuantity']?.toString() ?? '0'),
+      currentQuantity: double.parse(json['currentQuantity']?.toString() ?? '0'),
       unitCost: double.parse(json['unitCost']?.toString() ?? '0.0'),
       entryDate: DateTime.parse(json['purchaseDate']),
-      expiryDate: json['expirationDate'] != null ? DateTime.parse(json['expirationDate']) : null,
+      // Día de calendario: no se mueve por zona horaria.
+      expiryDate: parseCalendarDay(json['expirationDate']),
       // El servidor manda `warehouseId`. Antes solo se leía `warehouse_id`:
       // el lote quedaba en el equipo sin almacén y el saldo por almacén
       // (ajuste de stock, traslados) daba 0 teniendo unidades.
@@ -79,6 +86,8 @@ class InventoryBatchModel {
       status: json['status'] ?? 'active',
       createdAt: DateTime.parse(json['createdAt']),
       updatedAt: DateTime.parse(json['updatedAt']),
+      supplierLotNumber: json['supplierLotNumber'] as String?,
+      sanitaryRegistry: json['sanitaryRegistry'] as String?,
     );
   }
 
@@ -114,9 +123,15 @@ class InventoryBatchModel {
       productName: productName ?? 'Producto Desconocido',
       productSku: productSku ?? 'N/A',
       batchNumber: batchNumber,
-      originalQuantity: originalQuantity,
-      currentQuantity: currentQuantity,
-      consumedQuantity: originalQuantity - currentQuantity,
+      // Entero redondeado para las pantallas de siempre; el exacto va aparte.
+      originalQuantity: originalQuantity.round(),
+      currentQuantity: currentQuantity.round(),
+      consumedQuantity: (originalQuantity - currentQuantity).round(),
+      originalQuantityExact: originalQuantity,
+      currentQuantityExact: currentQuantity,
+      consumedQuantityExact: originalQuantity - currentQuantity,
+      supplierLotNumber: supplierLotNumber,
+      sanitaryRegistry: sanitaryRegistry,
       unitCost: unitCost,
       totalCost: currentQuantity * unitCost,
       entryDate: entryDate,
@@ -141,8 +156,10 @@ class InventoryBatchModel {
       productName: entity.productName,
       productSku: entity.productSku,
       batchNumber: entity.batchNumber,
-      originalQuantity: entity.originalQuantity,
-      currentQuantity: entity.currentQuantity,
+      originalQuantity: entity.originalQty,
+      currentQuantity: entity.currentQty,
+      supplierLotNumber: entity.supplierLotNumber,
+      sanitaryRegistry: entity.sanitaryRegistry,
       unitCost: entity.unitCost,
       entryDate: entity.entryDate,
       expiryDate: entity.expiryDate,

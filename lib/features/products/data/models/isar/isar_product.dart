@@ -84,6 +84,11 @@ class IsarProduct {
   double? retentionRate;
   late bool hasRetention;
 
+  // Farmacia: el producto exige lote y vencimiento al recibirlo, y su
+  // registro INVIMA. Vacíos en negocios generales y con servidores anteriores.
+  bool? hasExpirationTracking;
+  String? sanitaryRegistry;
+
   // Relación con precios (embedded)
   List<IsarProductPrice> prices = [];
 
@@ -125,6 +130,8 @@ class IsarProduct {
     this.retentionCategory,
     this.retentionRate,
     this.hasRetention = false,
+    this.hasExpirationTracking,
+    this.sanitaryRegistry,
   });
 
   // Mappers
@@ -164,6 +171,8 @@ class IsarProduct {
       retentionCategory: _mapRetentionCategory(entity.retentionCategory),
       retentionRate: entity.retentionRate,
       hasRetention: entity.hasRetention,
+      hasExpirationTracking: entity.hasExpirationTracking,
+      sanitaryRegistry: entity.sanitaryRegistry,
     );
   }
 
@@ -203,6 +212,8 @@ class IsarProduct {
       retentionCategory: _mapRetentionCategoryFromString(model.retentionCategory),
       retentionRate: model.retentionRate,
       hasRetention: model.hasRetention,
+      hasExpirationTracking: model.hasExpirationTracking,
+      sanitaryRegistry: model.sanitaryRegistry,
     );
   }
 
@@ -262,6 +273,8 @@ class IsarProduct {
       retentionCategory: _mapIsarRetentionCategory(retentionCategory),
       retentionRate: (retentionRate != null && retentionRate!.isNaN) ? null : retentionRate,
       hasRetention: hasRetention,
+      hasExpirationTracking: hasExpirationTracking,
+      sanitaryRegistry: sanitaryRegistry,
     );
   }
 

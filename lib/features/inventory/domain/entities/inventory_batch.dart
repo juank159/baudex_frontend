@@ -45,6 +45,20 @@ class InventoryBatch extends Equatable {
   final DateTime createdAt;
   final DateTime updatedAt;
 
+  /// Cantidades exactas (con decimales). Los enteros de arriba son el
+  /// redondeo, que usan las pantallas de siempre.
+  final double? originalQuantityExact;
+  final double? currentQuantityExact;
+  final double? consumedQuantityExact;
+
+  /// Farmacia: lote del fabricante y registro INVIMA.
+  final String? supplierLotNumber;
+  final String? sanitaryRegistry;
+
+  double get originalQty => originalQuantityExact ?? originalQuantity.toDouble();
+  double get currentQty => currentQuantityExact ?? currentQuantity.toDouble();
+  double get consumedQty => consumedQuantityExact ?? consumedQuantity.toDouble();
+
   const InventoryBatch({
     required this.id,
     required this.productId,
@@ -68,10 +82,20 @@ class InventoryBatch extends Equatable {
     this.notes,
     required this.createdAt,
     required this.updatedAt,
+    this.originalQuantityExact,
+    this.currentQuantityExact,
+    this.consumedQuantityExact,
+    this.supplierLotNumber,
+    this.sanitaryRegistry,
   });
 
   @override
   List<Object?> get props => [
+        originalQuantityExact,
+        currentQuantityExact,
+        consumedQuantityExact,
+        supplierLotNumber,
+        sanitaryRegistry,
         id,
         productId,
         productName,
@@ -168,8 +192,21 @@ class InventoryBatch extends Equatable {
     String? notes,
     DateTime? createdAt,
     DateTime? updatedAt,
+    double? originalQuantityExact,
+    double? currentQuantityExact,
+    double? consumedQuantityExact,
+    String? supplierLotNumber,
+    String? sanitaryRegistry,
   }) {
     return InventoryBatch(
+      originalQuantityExact: originalQuantityExact ??
+          (originalQuantity != null ? null : this.originalQuantityExact),
+      currentQuantityExact: currentQuantityExact ??
+          (currentQuantity != null ? null : this.currentQuantityExact),
+      consumedQuantityExact: consumedQuantityExact ??
+          (consumedQuantity != null ? null : this.consumedQuantityExact),
+      supplierLotNumber: supplierLotNumber ?? this.supplierLotNumber,
+      sanitaryRegistry: sanitaryRegistry ?? this.sanitaryRegistry,
       id: id ?? this.id,
       productId: productId ?? this.productId,
       productName: productName ?? this.productName,
