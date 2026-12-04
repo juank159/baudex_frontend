@@ -6,6 +6,10 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:baudex_desktop/features/inventory/domain/rules/pharmacy_expiry_rows.dart';
+import 'package:baudex_desktop/features/inventory/domain/usecases/get_inventory_batches_usecase.dart';
+import 'package:baudex_desktop/features/inventory/presentation/controllers/inventory_batches_controller.dart';
+import 'package:baudex_desktop/features/inventory/presentation/widgets/pharmacy_expiry_widgets.dart';
 import 'package:baudex_desktop/features/purchase_orders/domain/services/pharmacy_receipt_rules.dart';
 import 'package:baudex_desktop/features/purchase_orders/presentation/widgets/custom_receive_dialog.dart';
 import 'package:baudex_desktop/features/purchase_orders/presentation/widgets/pharmacy_receive_fields.dart';
@@ -16,7 +20,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
+import 'package:mocktail/mocktail.dart';
+
 import '../fixtures/purchase_order_fixtures.dart';
+import '../unit/features/pharmacy/pharmacy_profile_helper.dart';
+
+class _GetBatches extends Mock implements GetInventoryBatchesUseCase {}
 
 final _out = Platform.environment['BAUDEX_VISUAL_OUT'];
 const _fonts = '/opt/homebrew/share/flutter/bin/cache/artifacts/material_fonts';
@@ -193,6 +202,150 @@ void main() {
     )));
     await settle(tester);
     await shot(tester, 'recepcion-4-farmacia-celular');
+  });
+
+  // ---------- Vencimientos (cuarentena y vencidos) ----------
+
+  PharmacyExpiryRow lot(
+    String id,
+    String name, {
+    required int expiresIn,
+    double qty = 12,
+    String? supplier = 'Distribuidora Central S.A.S.',
+  }) =>
+      PharmacyExpiryRow(
+        batchId: id,
+        productId: 'p-$id',
+        productName: name,
+        sku: 'SKU-$id',
+        supplierLotNumber: 'L-$id',
+        batchNumber: 'BATCH-$id',
+        sanitaryRegistry: 'INVIMA 2019M-00$id',
+        expirationDate:
+            DateTime(today.year, today.month, today.day + expiresIn),
+        status: 'active',
+        originalQuantity: 24,
+        currentQuantity: qty,
+        supplierName: supplier,
+        entryDate: DateTime(2026, 10, 1),
+      );
+
+  InventoryBatchesController expiryController(List<PharmacyExpiryRow> rows) {
+    final controller = InventoryBatchesController(
+      getInventoryBatchesUseCase: _GetBatches(),
+      wholeBusiness: true,
+    );
+    controller.pharmacyRowsReader = (_) async => rows;
+    return controller;
+  }
+
+  final sampleRows = [
+    lot('101', 'Amoxicilina 500 mg x 15 cápsulas', expiresIn: -12, qty: 8),
+    lot('102', 'Loratadina 10 mg x 10 tabletas', expiresIn: -1, qty: 3),
+    lot('201', 'Acetaminofén 500 mg x 10 tabletas', expiresIn: 0, qty: 1),
+    lot('202', 'Ibuprofeno 400 mg x 30 tabletas', expiresIn: 18),
+    lot('203', 'Suero oral sabor naranja 500 ml con electrolitos',
+        expiresIn: 44, qty: 6.5, supplier: null),
+    lot('204', 'Vitamina C 500 mg x 100', expiresIn: 88, qty: 40),
+    lot('301', 'Alcohol antiséptico 350 ml', expiresIn: 400),
+  ];
+
+  testWidgets('vencimientos: por vencer, vencidos, vacío y celular',
+      (tester) async {
+    final service = useBusinessProfile('pharmacy', days: 90);
+    // "Hoy" fijo para que las imágenes no cambien de un día a otro.
+    Future<InventoryBatchesController> ready(
+        List<PharmacyExpiryRow> rows) async {
+      final controller = expiryController(rows);
+      await controller.loadPharmacyExpiry();
+      controller.pharmacyToday = today;
+      final counts = pharmacyCounts(rows, today, 90);
+      controller.pharmacyQuarantineCount.value = counts.quarantine;
+      controller.pharmacyExpiredCount.value = counts.expired;
+      controller.pharmacyRows.refresh();
+      return controller;
+    }
+
+    await size(tester, 1180, 900);
+    var controller = await ready(sampleRows);
+    await tester.pumpWidget(
+        app(Scaffold(body: PharmacyExpiryView(controller: controller))));
+    await settle(tester);
+    expect(find.text('Por vencer (cuarentena)'), findsOneWidget);
+    expect(find.text('Vencidos'), findsOneWidget);
+    expect(find.text('Vence hoy'), findsOneWidget);
+    expect(find.text('Alcohol antiséptico 350 ml'), findsNothing);
+    await shot(tester, 'vencimientos-1-por-vencer');
+
+    await tester.tap(find.byKey(const ValueKey('pharmacy-filter-expired')));
+    await settle(tester);
+    expect(find.text('Venció ayer'), findsOneWidget);
+    expect(find.text('Venció hace 12 días'), findsOneWidget);
+    await shot(tester, 'vencimientos-2-vencidos');
+
+    controller = await ready([lot('301', 'Alcohol', expiresIn: 400)]);
+    await tester.pumpWidget(app(Scaffold(
+        key: UniqueKey(), body: PharmacyExpiryView(controller: controller))));
+    await settle(tester);
+    expect(find.text('Ningún lote vence en los próximos 90 días.'),
+        findsOneWidget);
+    await shot(tester, 'vencimientos-3-vacio');
+
+    await size(tester, 400, 860);
+    controller = await ready(sampleRows);
+    await tester.pumpWidget(app(Scaffold(
+        key: UniqueKey(), body: PharmacyExpiryView(controller: controller))));
+    await settle(tester);
+    await shot(tester, 'vencimientos-4-celular');
+    expect(service.profile, 'pharmacy');
+  });
+
+  testWidgets('aviso en inventario: con vencidos, solo por vencer, al día y '
+      'negocio general', (tester) async {
+    await size(tester, 900, 520);
+    useBusinessProfile('pharmacy', days: 90);
+
+    Widget cards(List<InventoryBatchesController> controllers) => Scaffold(
+          backgroundColor: const Color(0xFFF8FAFC),
+          body: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              children: [
+                for (final c in controllers)
+                  PharmacyExpiryAlertCard(controller: c, onOpen: () {}),
+              ],
+            ),
+          ),
+        );
+
+    InventoryBatchesController counted(int expired, int quarantine) {
+      final controller = expiryController(const []);
+      controller.pharmacyRowsReader = (_) async => [
+            for (var i = 0; i < expired; i++)
+              lot('e$i', 'Vencido $i', expiresIn: -5),
+            for (var i = 0; i < quarantine; i++)
+              lot('q$i', 'Por vencer $i', expiresIn: 20),
+          ];
+      return controller;
+    }
+
+    await tester.pumpWidget(
+        app(cards([counted(2, 5), counted(0, 1), counted(0, 0)])));
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await settle(tester);
+    expect(find.text('2 lotes vencidos y 5 por vencer'), findsOneWidget);
+    expect(find.text('1 lote por vencer'), findsOneWidget);
+    expect(find.text('Sin lotes vencidos ni por vencer'), findsOneWidget);
+    await shot(tester, 'inventario-aviso-vencimientos');
+
+    // Negocio general: la tarjeta no existe.
+    useBusinessProfile('general');
+    await tester.pumpWidget(app(KeyedSubtree(
+        key: UniqueKey(), child: cards([counted(2, 5)]))));
+    await settle(tester);
+    expect(find.text('Vencimientos'), findsNothing);
+    expect(find.byKey(const ValueKey('pharmacy-expiry-alert')), findsNothing);
   });
 
   testWidgets('recepción en un negocio general: el diálogo de siempre',

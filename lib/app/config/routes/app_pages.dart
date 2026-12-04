@@ -1,4 +1,5 @@
 // lib/app/config/routes/app_pages.dart
+import '../../../features/inventory/presentation/screens/pharmacy_expiry_screen.dart';
 import 'package:baudex_desktop/features/dashboard/presentation/screens/dashboard_screen.dart';
 import 'package:baudex_desktop/features/dashboard/presentation/bindings/dashboard_binding.dart';
 import 'package:baudex_desktop/app/shared/screens/splash_screen.dart';
@@ -797,6 +798,19 @@ class AppPages {
       transition: Transition.fade,
       transitionDuration: const Duration(milliseconds: 300),
       // middlewares: [AuthMiddleware()],
+    ),
+
+    // 💊 FARMACIA: lotes por vencer (cuarentena) y vencidos
+    GetPage(
+      name: AppRoutes.inventoryExpiry,
+      page: () => const PharmacyExpiryScreen(),
+      binding: BindingsBuilder(() {
+        if (!Get.isRegistered<InventoryRepository>()) {
+          InventoryBinding().dependencies();
+        }
+      }),
+      transition: Transition.fade,
+      transitionDuration: const Duration(milliseconds: 300),
     ),
 
     // 📦 LOTES DE PRODUCTO

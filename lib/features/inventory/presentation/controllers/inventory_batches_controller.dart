@@ -7,13 +7,43 @@ import '../../domain/entities/inventory_batch.dart';
 import '../../domain/usecases/get_inventory_batches_usecase.dart';
 import '../../domain/repositories/inventory_repository.dart';
 import '../services/inventory_export_service.dart';
+import '../services/pharmacy_audit_export_service.dart';
+import '../../data/pharmacy_expiry_reader.dart';
+import '../../domain/rules/pharmacy_expiry_rows.dart';
+import '../../../settings/presentation/controllers/organization_controller.dart';
+import '../../../../app/core/services/business_profile_service.dart';
+import '../../../../app/data/local/isar_database.dart';
 import 'package:baudex_desktop/app/core/errors/automatic_work.dart';
 import 'package:baudex_desktop/app/core/theme/futuristic_notifications.dart';
 
 class InventoryBatchesController extends GetxController {
   final GetInventoryBatchesUseCase getInventoryBatchesUseCase;
 
-  InventoryBatchesController({required this.getInventoryBatchesUseCase});
+  /// `true` en la instancia de farmacia que cubre todo el negocio (lista de
+  /// vencimientos): no toma el producto de la ruta ni carga lotes de uno.
+  final bool wholeBusiness;
+
+  InventoryBatchesController({
+    required this.getInventoryBatchesUseCase,
+    this.wholeBusiness = false,
+  });
+
+  /// Etiqueta de la instancia de farmacia de todo el negocio.
+  static const String pharmacyTag = 'pharmacy-expiry';
+
+  /// La instancia de farmacia de todo el negocio (se crea la primera vez).
+  static InventoryBatchesController pharmacyInstance() {
+    if (Get.isRegistered<InventoryBatchesController>(tag: pharmacyTag)) {
+      return Get.find<InventoryBatchesController>(tag: pharmacyTag);
+    }
+    return Get.put<InventoryBatchesController>(
+      InventoryBatchesController(
+        getInventoryBatchesUseCase: Get.find<GetInventoryBatchesUseCase>(),
+        wholeBusiness: true,
+      ),
+      tag: pharmacyTag,
+    );
+  }
 
   // ==================== CONTROLLERS ====================
   
@@ -75,6 +105,7 @@ class InventoryBatchesController extends GetxController {
   // ==================== INITIALIZATION ====================
 
   void _initializeData() async {
+    if (wholeBusiness) return;
     // Obtener el productId desde los argumentos o parámetros de ruta
     final args = Get.arguments as Map<String, dynamic>?;
     final paramId = Get.parameters['productId'];
@@ -535,6 +566,118 @@ class InventoryBatchesController extends GetxController {
         'icon': Icons.inventory_2,
       },
     ];
+  }
+
+  // ==================== FARMACIA: CUARENTENA Y AUDITORÍA ====================
+  //
+  // Todo sale de la base del equipo (funciona sin internet) y solo se usa
+  // si el negocio es farmacia. Sin producto elegido, cubre todo el negocio.
+
+  /// Lector de los lotes con sus datos de farmacia. Por defecto, Isar.
+  Future<List<PharmacyExpiryRow>> Function(String? productId)
+      pharmacyRowsReader = (productId) => readPharmacyExpiryRows(
+            IsarDatabase.instance.database,
+            productId: productId,
+          );
+
+  final RxList<PharmacyExpiryRow> pharmacyRows = <PharmacyExpiryRow>[].obs;
+  final Rx<PharmacyExpiryFilter> pharmacyFilter =
+      PharmacyExpiryFilter.quarantine.obs;
+  final RxBool pharmacyLoading = false.obs;
+  final RxBool pharmacyExporting = false.obs;
+  final RxString pharmacyError = ''.obs;
+  final RxInt pharmacyQuarantineCount = 0.obs;
+  final RxInt pharmacyExpiredCount = 0.obs;
+
+  /// Hoy según el negocio y plazo de cuarentena con que se calculó la lista.
+  DateTime pharmacyToday = BusinessProfileService.today();
+  int pharmacyQuarantineDays = BusinessProfileService.quarantineDays;
+
+  /// Lotes del filtro elegido ("Por vencer (cuarentena)" o "Vencidos").
+  List<PharmacyExpiryRow> get pharmacyVisibleRows => filterPharmacyRows(
+        pharmacyRows,
+        pharmacyFilter.value,
+        pharmacyToday,
+        pharmacyQuarantineDays,
+      );
+
+  void setPharmacyFilter(PharmacyExpiryFilter filter) =>
+      pharmacyFilter.value = filter;
+
+  /// Carga los lotes y cuenta cuántos están por vencer y cuántos vencidos.
+  /// No hace nada si el negocio no es farmacia.
+  Future<void> loadPharmacyExpiry() async {
+    if (!BusinessProfileService.isPharmacy) return;
+    pharmacyLoading.value = true;
+    pharmacyError.value = '';
+    try {
+      pharmacyToday = BusinessProfileService.today();
+      pharmacyQuarantineDays = BusinessProfileService.quarantineDays;
+      final rows = await pharmacyRowsReader(
+        productId.value.isEmpty ? null : productId.value,
+      );
+      final counts =
+          pharmacyCounts(rows, pharmacyToday, pharmacyQuarantineDays);
+      pharmacyRows.assignAll(rows);
+      pharmacyQuarantineCount.value = counts.quarantine;
+      pharmacyExpiredCount.value = counts.expired;
+    } catch (e) {
+      pharmacyError.value = 'No se pudieron leer los lotes de este equipo.';
+    } finally {
+      pharmacyLoading.value = false;
+    }
+  }
+
+  String? get _businessName {
+    try {
+      if (Get.isRegistered<OrganizationController>()) {
+        return Get.find<OrganizationController>().currentOrganization?.name;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// Reporte de auditoría (Excel) con todos los lotes cargados.
+  Future<void> exportPharmacyAudit({bool share = false}) async {
+    if (!BusinessProfileService.isPharmacy || pharmacyExporting.value) return;
+    if (pharmacyRows.isEmpty) {
+      FuturisticNotifications.showWarning(
+        'Sin lotes',
+        'Todavía no hay lotes en este equipo para el reporte.',
+      );
+      return;
+    }
+    pharmacyExporting.value = true;
+    try {
+      if (share) {
+        await PharmacyAuditExportService.share(
+          rows: pharmacyRows,
+          today: pharmacyToday,
+          quarantineDays: pharmacyQuarantineDays,
+          businessName: _businessName,
+        );
+        return;
+      }
+      final path = await PharmacyAuditExportService.download(
+        rows: pharmacyRows,
+        today: pharmacyToday,
+        quarantineDays: pharmacyQuarantineDays,
+        businessName: _businessName,
+      );
+      if (path == null) return; // el usuario canceló
+      FuturisticNotifications.showSuccess(
+        'Reporte guardado',
+        'Archivo "${path.split(RegExp(r'[\\/]')).last}" guardado.',
+        duration: const Duration(seconds: 5),
+      );
+    } catch (e) {
+      FuturisticNotifications.showError(
+        'No se pudo generar el reporte',
+        'Intenta de nuevo. Si sigue fallando, avísale a soporte.',
+      );
+    } finally {
+      pharmacyExporting.value = false;
+    }
   }
 
   // ==================== EXPORT FUNCTIONALITY ====================

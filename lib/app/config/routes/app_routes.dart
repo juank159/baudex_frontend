@@ -180,6 +180,8 @@ abstract class AppRoutes {
   static const String inventoryTransfers = '/inventory/transfers';
   static const String inventoryTransfersCreate = '/inventory/transfers/create';
   static const String inventoryBatches = '/inventory/batches';
+  // Farmacia: lotes por vencer (cuarentena) y vencidos.
+  static const String inventoryExpiry = '/inventory/expiry';
   static const String inventorySummary = '/inventory/summary';
   static const String inventoryAgingReport = '/inventory/aging-report';
   static const String inventoryValuation = '/inventory/valuation';

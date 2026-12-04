@@ -1,4 +1,6 @@
 // lib/features/inventory/presentation/screens/inventory_dashboard_screen.dart
+import '../../../../app/config/routes/app_routes.dart';
+import '../widgets/pharmacy_expiry_widgets.dart';
 import 'package:baudex_desktop/features/inventory/domain/entities/inventory_movement.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -194,6 +196,12 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Farmacia: aviso de lotes vencidos y por vencer. En cualquier
+            // otro negocio no ocupa espacio ni lee nada.
+            PharmacyExpiryAlertCard(
+              onOpen: () => Get.toNamed(AppRoutes.inventoryExpiry),
+            ),
+
             // Cards de estadísticas principales
             const InventoryOverviewCards(),
 
