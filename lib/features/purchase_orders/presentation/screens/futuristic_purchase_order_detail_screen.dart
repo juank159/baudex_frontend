@@ -6,6 +6,8 @@ import '../../../../app/config/themes/app_dimensions.dart';
 import '../../../../app/core/theme/elegant_light_theme.dart';
 import '../../../../app/core/theme/futuristic_notifications.dart';
 import '../../../../app/core/services/permissions_service.dart';
+import '../../../../app/core/services/business_profile_service.dart';
+import '../../../inventory/domain/rules/batch_expiry_rules.dart';
 import '../../../../app/core/errors/server_rejection.dart';
 import '../../../../app/core/navigation/navigation_guard.dart';
 import '../../../../app/config/routes/app_routes.dart';
@@ -651,7 +653,13 @@ class FuturisticPurchaseOrderDetailScreen
         controller.sendPurchaseOrder();
         break;
       case 'quick_receive':
-        _quickReceive();
+        // Farmacia: no hay recepción "a ciegas"; siempre se pasa por el
+        // diálogo que pide lote, registro INVIMA y vencimiento.
+        if (BusinessProfileService.isPharmacy) {
+          _showCustomReceiveDialog();
+        } else {
+          _quickReceive();
+        }
         break;
       case 'custom_receive':
         _showCustomReceiveDialog();
@@ -774,10 +782,16 @@ class FuturisticPurchaseOrderDetailScreen
     _showWarehouseSelectionDialog(
       title: 'Recepción Personalizada',
       subtitle: 'Seleccionar almacén y especificar cantidades',
-      onWarehouseSelected: () {
+      onWarehouseSelected: () async {
+        // Solo farmacia: datos del producto (maneja vencimiento, INVIMA)
+        // leídos de la base del equipo. En un negocio general queda en null
+        // y el diálogo es el de siempre.
+        final pharmacy = await controller.loadPharmacyReceiveConfig();
         Get.dialog(
           CustomReceiveDialog(
             items: controller.purchaseOrder.value!.items,
+            pharmacy: pharmacy,
+            onPharmacyHeader: controller.setPharmacyReceiveHeader,
             onConfirm: (Map<String, CustomReceiveQuantities> quantities) {
               _processCustomReceive(quantities);
             },
@@ -821,8 +835,12 @@ class FuturisticPurchaseOrderDetailScreen
               missingQuantity: quantity.missingQuantity,
               actualUnitCost: currentItem.actualUnitCost,
               supplierLotNumber: quantity.supplierLotNumber,
-              expirationDate: quantity.expirationDate?.toIso8601String(),
+              // Día de calendario (YYYY-MM-DD): no se mueve por zona horaria.
+              expirationDate: quantity.expirationDate == null
+                  ? null
+                  : calendarDayText(quantity.expirationDate!),
               notes: customNotes.isNotEmpty ? customNotes : null,
+              sanitaryRegistry: quantity.sanitaryRegistry,
             );
       }
     }

@@ -1,4 +1,11 @@
 // lib/features/purchase_orders/presentation/controllers/purchase_order_detail_controller.dart
+import 'package:isar/isar.dart';
+import '../../../../app/core/services/business_profile_service.dart';
+import '../../../../app/data/local/isar_database.dart';
+import '../../../inventory/domain/rules/batch_expiry_rules.dart';
+import '../../../products/data/models/isar/isar_product.dart';
+import '../../domain/services/pharmacy_receipt_rules.dart';
+import '../widgets/pharmacy_receive_fields.dart';
 import 'dart:convert';
 import 'package:get/get.dart';
 import 'package:flutter/material.dart';
@@ -386,12 +393,22 @@ class PurchaseOrderDetailController extends GetxController
         }
       }
 
+      // Farmacia: factura del proveedor y fecha de ingreso escritas en el
+      // diálogo. En un negocio general `header` es null y todo queda igual.
+      final header = BusinessProfileService.isPharmacy ? _pharmacyHeader : null;
+      _pharmacyHeader = null;
       final params = ReceivePurchaseOrderParams(
         id: purchaseOrder.value!.id,
         items: receivingItems,
-        receivedDate: DateTime.now(),
+        receivedDate: header == null
+            ? DateTime.now()
+            : pharmacyReceivedAt(header.receivedDate, DateTime.now()),
         notes: notes,
         warehouseId: selectedWarehouse.value!.id, // Add warehouse ID
+        supplierInvoiceNumber: header?.supplierInvoiceNumber,
+        supplierInvoiceDate: header?.supplierInvoiceDate == null
+            ? null
+            : calendarDayText(header!.supplierInvoiceDate!),
       );
 
       final result = await receivePurchaseOrderAndUpdateInventoryUseCase(
@@ -850,6 +867,66 @@ class PurchaseOrderDetailController extends GetxController
     }
   }
 
+  // ==================== FARMACIA ====================
+
+  PharmacyReceiveHeader? _pharmacyHeader;
+
+  /// Cabecera escrita en el diálogo de recepción (solo farmacia).
+  void setPharmacyReceiveHeader(PharmacyReceiveHeader header) {
+    _pharmacyHeader = header;
+  }
+
+  /// Fecha de ingreso que se envía: si es hoy, la hora actual; si es otro
+  /// día, el mediodía de ese día (para que no cambie de fecha por zona).
+  static DateTime pharmacyReceivedAt(DateTime day, DateTime now) {
+    if (day.year == now.year && day.month == now.month && day.day == now.day) {
+      return now;
+    }
+    return DateTime(day.year, day.month, day.day, 12);
+  }
+
+  /// Lector de los datos de farmacia de los productos (por id de producto).
+  /// Por defecto, la base del equipo: funciona sin internet.
+  Future<Map<String, PharmacyProductInfo>> Function(List<String> productIds)
+      pharmacyProductReader = _readPharmacyProductsFromIsar;
+
+  static Future<Map<String, PharmacyProductInfo>> _readPharmacyProductsFromIsar(
+    List<String> productIds,
+  ) async {
+    final isar = IsarDatabase.instance.database;
+    final result = <String, PharmacyProductInfo>{};
+    for (final id in productIds.toSet()) {
+      final product =
+          await isar.isarProducts.where().serverIdEqualTo(id).findFirst();
+      if (product == null) continue;
+      result[id] = PharmacyProductInfo(
+        tracksExpiry: product.hasExpirationTracking == true,
+        sanitaryRegistry: product.sanitaryRegistry,
+      );
+    }
+    return result;
+  }
+
+  /// Configuración de farmacia para el diálogo de recepción. `null` si el
+  /// negocio no es farmacia (no se lee nada).
+  Future<PharmacyReceiveConfig?> loadPharmacyReceiveConfig() async {
+    if (!BusinessProfileService.isPharmacy) return null;
+    final order = purchaseOrder.value;
+    if (order == null) return null;
+    var products = <String, PharmacyProductInfo>{};
+    try {
+      products = await pharmacyProductReader(
+        [for (final item in order.items) item.productId],
+      );
+    } catch (_) {
+      // Sin datos del producto no se exige nada, pero se puede escribir.
+    }
+    return PharmacyReceiveConfig(
+      products: products,
+      today: BusinessProfileService.today(),
+    );
+  }
+
   // ==================== RECEIVING MANAGEMENT ====================
 
   void updateReceivedQuantity(String itemId, int quantity) {
@@ -865,6 +942,7 @@ class PurchaseOrderDetailController extends GetxController
         supplierLotNumber: currentItem.supplierLotNumber,
         expirationDate: currentItem.expirationDate,
         notes: currentItem.notes,
+        sanitaryRegistry: currentItem.sanitaryRegistry,
       );
     }
   }
@@ -882,6 +960,7 @@ class PurchaseOrderDetailController extends GetxController
         supplierLotNumber: currentItem.supplierLotNumber,
         expirationDate: currentItem.expirationDate,
         notes: notes.isNotEmpty ? notes : null,
+        sanitaryRegistry: currentItem.sanitaryRegistry,
       );
     }
   }

@@ -343,12 +343,19 @@ class ReceivePurchaseOrderParams {
   final String? notes;
   final String? warehouseId;
 
+  /// Farmacia: factura del proveedor con que llegó la mercancía.
+  /// La fecha va como `YYYY-MM-DD`.
+  final String? supplierInvoiceNumber;
+  final String? supplierInvoiceDate;
+
   const ReceivePurchaseOrderParams({
     required this.id,
     required this.items,
     this.receivedDate,
     this.notes,
     this.warehouseId,
+    this.supplierInvoiceNumber,
+    this.supplierInvoiceDate,
   });
 
   Map<String, dynamic> toMap() {
@@ -358,6 +365,10 @@ class ReceivePurchaseOrderParams {
       if (receivedDate != null) 'receivedDate': receivedDate!.toIso8601String(),
       if (notes != null) 'notes': notes,
       if (warehouseId != null) 'warehouseId': warehouseId,
+      if (supplierInvoiceNumber != null)
+        'supplierInvoiceNumber': supplierInvoiceNumber,
+      if (supplierInvoiceDate != null)
+        'supplierInvoiceDate': supplierInvoiceDate,
     };
   }
 }
@@ -372,6 +383,9 @@ class ReceivePurchaseOrderItemParams {
   final String? expirationDate;
   final String? notes;
 
+  /// Farmacia: registro INVIMA con que llegó este lote.
+  final String? sanitaryRegistry;
+
   const ReceivePurchaseOrderItemParams({
     required this.itemId,
     required this.receivedQuantity,
@@ -381,6 +395,7 @@ class ReceivePurchaseOrderItemParams {
     this.supplierLotNumber,
     this.expirationDate,
     this.notes,
+    this.sanitaryRegistry,
   });
 
   Map<String, dynamic> toMap() {
@@ -393,6 +408,7 @@ class ReceivePurchaseOrderItemParams {
       if (supplierLotNumber != null) 'supplierLotNumber': supplierLotNumber,
       if (expirationDate != null) 'expirationDate': expirationDate,
       if (notes != null) 'notes': notes,
+      if (sanitaryRegistry != null) 'sanitaryRegistry': sanitaryRegistry,
     };
   }
 }

@@ -6,6 +6,8 @@ import '../../../../app/core/errors/exceptions.dart';
 import '../../../../app/core/errors/failures.dart';
 import '../../../../app/core/models/paginated_result.dart';
 import '../../../../app/core/network/network_info.dart';
+import '../../../../app/core/services/business_profile_service.dart';
+import '../../../inventory/domain/rules/batch_expiry_rules.dart';
 import '../../../../app/data/local/sync_service.dart';
 import '../../../../app/data/local/sync_queue.dart';
 import '../../../../app/data/local/enums/isar_enums.dart';
@@ -592,6 +594,32 @@ class PurchaseOrderRepositoryImpl implements PurchaseOrderRepository {
     }
   }
 
+  /// Lo que queda en la cola por una recepción hecha sin internet.
+  ///
+  /// En un negocio general es exactamente lo de siempre. Los campos de
+  /// farmacia (INVIMA por línea, factura del proveedor) solo entran si el
+  /// perfil está encendido y tienen valor.
+  static Map<String, dynamic> receiveSyncData(
+    ReceivePurchaseOrderParams params,
+  ) {
+    final pharmacy = BusinessProfileService.isPharmacy;
+    return <String, dynamic>{
+      'action': 'receive',
+      'items': params.items.map((item) {
+        final map = item.toMap();
+        if (!pharmacy) map.remove('sanitaryRegistry');
+        return map;
+      }).toList(),
+      if (params.receivedDate != null) 'receivedDate': params.receivedDate!.toIso8601String(),
+      if (params.notes != null) 'notes': params.notes,
+      if (params.warehouseId != null) 'warehouseId': params.warehouseId,
+      if (pharmacy && params.supplierInvoiceNumber != null)
+        'supplierInvoiceNumber': params.supplierInvoiceNumber,
+      if (pharmacy && params.supplierInvoiceDate != null)
+        'supplierInvoiceDate': params.supplierInvoiceDate,
+    };
+  }
+
   /// Recibir PO offline (caso especial con items recibidos)
   Future<Either<Failure, PurchaseOrder>> _receiveOffline(
     ReceivePurchaseOrderParams params,
@@ -659,6 +687,16 @@ class PurchaseOrderRepositoryImpl implements PurchaseOrderRepository {
         updatedJson['items'] = itemMaps;
       }
 
+      // Farmacia: la factura del proveedor queda con la orden en el equipo
+      // (el reporte de auditoría la lee de aquí, también sin internet).
+      final pharmacy = BusinessProfileService.isPharmacy;
+      if (pharmacy && params.supplierInvoiceNumber != null) {
+        updatedJson['supplierInvoiceNumber'] = params.supplierInvoiceNumber;
+      }
+      if (pharmacy && params.supplierInvoiceDate != null) {
+        updatedJson['supplierInvoiceDate'] = params.supplierInvoiceDate;
+      }
+
       updatedJson['status'] = allProcessed ? 'received' : 'partially_received';
       if (allProcessed) {
         updatedJson['deliveredDate'] =
@@ -701,6 +739,13 @@ class PurchaseOrderRepositoryImpl implements PurchaseOrderRepository {
           } else {
             isarPO.status = IsarPurchaseOrderStatus.partiallyReceived;
           }
+          if (pharmacy && params.supplierInvoiceNumber != null) {
+            isarPO.supplierInvoiceNumber = params.supplierInvoiceNumber;
+          }
+          if (pharmacy && params.supplierInvoiceDate != null) {
+            isarPO.supplierInvoiceDate =
+                parseCalendarDay(params.supplierInvoiceDate);
+          }
           isarPO.updatedAt = DateTime.now();
           isarPO.markAsUnsynced();
           await isar.writeTxn(() async {
@@ -714,13 +759,7 @@ class PurchaseOrderRepositoryImpl implements PurchaseOrderRepository {
       }
 
       // Encolar operación para sincronización
-      final syncData = <String, dynamic>{
-        'action': 'receive',
-        'items': params.items.map((item) => item.toMap()).toList(),
-        if (params.receivedDate != null) 'receivedDate': params.receivedDate!.toIso8601String(),
-        if (params.notes != null) 'notes': params.notes,
-        if (params.warehouseId != null) 'warehouseId': params.warehouseId,
-      };
+      final syncData = receiveSyncData(params);
 
       try {
         final syncService = Get.find<SyncService>();

@@ -4,6 +4,9 @@ import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import '../../domain/entities/purchase_order.dart';
 import '../../../../app/core/theme/elegant_light_theme.dart';
+import '../../../breb/presentation/widgets/breb_ui.dart';
+import '../../domain/services/pharmacy_receipt_rules.dart';
+import 'pharmacy_receive_fields.dart';
 
 class CustomReceiveQuantities {
   final String itemId;
@@ -14,6 +17,9 @@ class CustomReceiveQuantities {
   String? notes;
   String? supplierLotNumber;
   DateTime? expirationDate;
+
+  /// Farmacia: registro INVIMA del lote.
+  String? sanitaryRegistry;
   bool isExpanded;
 
   CustomReceiveQuantities({
@@ -25,6 +31,7 @@ class CustomReceiveQuantities {
     this.notes,
     this.supplierLotNumber,
     this.expirationDate,
+    this.sanitaryRegistry,
     this.isExpanded = false, // Por defecto colapsado
   });
 
@@ -41,10 +48,20 @@ class CustomReceiveDialog extends StatefulWidget {
   final List<PurchaseOrderItem> items;
   final Function(Map<String, CustomReceiveQuantities>) onConfirm;
 
+  /// Solo farmacia. Si es `null` (todo negocio general) el diálogo es
+  /// exactamente el de siempre.
+  final PharmacyReceiveConfig? pharmacy;
+
+  /// Solo farmacia: recibe la cabecera (factura del proveedor y fecha de
+  /// ingreso) justo antes de [onConfirm].
+  final ValueChanged<PharmacyReceiveHeader>? onPharmacyHeader;
+
   const CustomReceiveDialog({
     super.key,
     required this.items,
     required this.onConfirm,
+    this.pharmacy,
+    this.onPharmacyHeader,
   });
 
   @override
@@ -59,6 +76,43 @@ class _CustomReceiveDialogState extends State<CustomReceiveDialog> {
   /// Líneas de la orden que todavía tienen unidades por recibir.
   late final List<PurchaseOrderItem> _pendingItems =
       widget.items.where((item) => item.pendingQuantity > 0).toList();
+
+  // ---- Farmacia ----
+  PharmacyReceiveHeader? _pharmacyHeader;
+  Map<String, PharmacyReceiptLineErrors> _pharmacyErrors = const {};
+  String _pharmacyErrorMessage = '';
+
+  List<PharmacyReceiptLine> _pharmacyLines() {
+    final pharmacy = widget.pharmacy!;
+    return [
+      for (final item in _pendingItems)
+        PharmacyReceiptLine(
+          itemId: item.id,
+          productName: item.productName,
+          receivedQuantity: quantities[item.id]!.receivedQuantity,
+          tracksExpiry: pharmacy.infoFor(item.productId).tracksExpiry,
+          supplierLotNumber: quantities[item.id]!.supplierLotNumber,
+          expirationDate: quantities[item.id]!.expirationDate,
+        ),
+    ];
+  }
+
+  /// `true` si se puede recibir. Si falta algo, lo marca en pantalla.
+  bool _validatePharmacy() {
+    final lines = _pharmacyLines();
+    final errors = pharmacyReceiptErrors(lines);
+    setState(() {
+      _pharmacyErrors = errors;
+      _pharmacyErrorMessage = pharmacyReceiptErrorMessage(lines, errors);
+    });
+    return errors.isEmpty;
+  }
+
+  /// Vuelve a revisar solo si ya se había marcado algún error.
+  void _refreshPharmacyErrors() {
+    if (_pharmacyErrors.isEmpty) return;
+    _validatePharmacy();
+  }
 
   @override
   void initState() {
@@ -79,10 +133,22 @@ class _CustomReceiveDialogState extends State<CustomReceiveDialog> {
       // Calcular la cantidad recibida automáticamente
       _autoAdjustQuantities(quantity);
 
+      // Farmacia: se propone el registro INVIMA guardado en el producto.
+      final pharmacy = widget.pharmacy;
+      if (pharmacy != null) {
+        quantity.sanitaryRegistry =
+            pharmacy.infoFor(item.productId).sanitaryRegistry;
+      }
+
       quantities[item.id] = quantity;
       receivedControllers[item.id] = TextEditingController(
         text: quantity.receivedQuantity.toString(),
       );
+    }
+
+    final pharmacy = widget.pharmacy;
+    if (pharmacy != null) {
+      _pharmacyHeader = PharmacyReceiveHeader(receivedDate: pharmacy.today);
     }
   }
 
@@ -123,7 +189,7 @@ class _CustomReceiveDialogState extends State<CustomReceiveDialog> {
       child: Container(
         constraints: BoxConstraints(
           maxHeight: MediaQuery.of(context).size.height * 0.8,
-          maxWidth: 600,
+          maxWidth: widget.pharmacy != null ? 680 : 600,
         ),
         decoration: BoxDecoration(
           gradient: LinearGradient(
@@ -202,7 +268,9 @@ class _CustomReceiveDialogState extends State<CustomReceiveDialog> {
                   ),
                 ),
                 Text(
-                  'Especifica las cantidades recibidas por producto',
+                  widget.pharmacy != null
+                      ? 'Lote, registro INVIMA y vencimiento de cada producto'
+                      : 'Especifica las cantidades recibidas por producto',
                   style: TextStyle(
                     color: ElegantLightTheme.textSecondary,
                     fontSize: 14,
@@ -228,7 +296,15 @@ class _CustomReceiveDialogState extends State<CustomReceiveDialog> {
         child: SingleChildScrollView(
           controller: _scrollController,
           child: Column(
-            children: _pendingItems.map((item) => _buildItemCard(item)).toList(),
+            children: [
+              if (widget.pharmacy != null)
+                PharmacyReceiveHeaderCard(
+                  header: _pharmacyHeader!,
+                  today: widget.pharmacy!.today,
+                  onChanged: () {},
+                ),
+              ..._pendingItems.map((item) => _buildItemCard(item)),
+            ],
           ),
         ),
       ),
@@ -330,6 +406,28 @@ class _CustomReceiveDialogState extends State<CustomReceiveDialog> {
               ],
             ),
           ),
+
+          // Farmacia: lote, INVIMA y vencimiento, siempre a la vista.
+          if (widget.pharmacy != null)
+            PharmacyLineFields(
+              itemId: item.id,
+              required: widget.pharmacy!.infoFor(item.productId).tracksExpiry,
+              lot: quantity.supplierLotNumber,
+              sanitaryRegistry: quantity.sanitaryRegistry,
+              expirationDate: quantity.expirationDate,
+              today: widget.pharmacy!.today,
+              errors: _pharmacyErrors[item.id],
+              onLotChanged: (value) {
+                quantity.supplierLotNumber = value;
+                _refreshPharmacyErrors();
+              },
+              onSanitaryRegistryChanged:
+                  (value) => quantity.sanitaryRegistry = value,
+              onExpirationChanged: (value) {
+                setState(() => quantity.expirationDate = value);
+                _refreshPharmacyErrors();
+              },
+            ),
 
           // Contenido expandible
           if (quantity.isExpanded) ...[
@@ -559,56 +657,81 @@ class _CustomReceiveDialogState extends State<CustomReceiveDialog> {
           ),
         ),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.end,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(
-              'Cancelar',
-              style: TextStyle(
-                color: ElegantLightTheme.textSecondary,
-                fontSize: 16,
-              ),
-            ),
-          ),
-          const SizedBox(width: 16),
-          ElevatedButton(
-            onPressed:
-                isValid
-                    ? () {
-                      widget.onConfirm(quantities);
-                      Navigator.of(context).pop();
-                    }
-                    : null,
-            style: ElevatedButton.styleFrom(
-              backgroundColor:
-                  isValid
-                      ? ElegantLightTheme.primaryBlue
-                      : ElegantLightTheme.textSecondary,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.check, size: 18),
-                const SizedBox(width: 8),
-                Text(
-                  'Confirmar Recepción',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                  ),
-                ),
-              ],
-            ),
-          ),
+          if (_pharmacyErrorMessage.isNotEmpty) ...[
+            BrebNotice.error(_pharmacyErrorMessage),
+            const SizedBox(height: 12),
+          ],
+          _buildFooterButtons(isValid),
         ],
+      ),
+    );
+  }
+
+  Widget _buildFooterButtons(bool isValid) {
+    // Wrap: en un celular los dos botones no caben en una fila.
+    return Align(
+      alignment: Alignment.centerRight,
+      child: Wrap(
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 16,
+      runSpacing: 8,
+      children: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(
+            'Cancelar',
+            style: TextStyle(
+              color: ElegantLightTheme.textSecondary,
+              fontSize: 16,
+            ),
+          ),
+        ),
+        ElevatedButton(
+          onPressed:
+              isValid
+                  ? () {
+                    // Farmacia: lote y vencimiento obligatorios en los
+                    // productos que manejan vencimiento.
+                    if (widget.pharmacy != null) {
+                      if (!_validatePharmacy()) return;
+                      widget.onPharmacyHeader?.call(_pharmacyHeader!);
+                    }
+                    widget.onConfirm(quantities);
+                    Navigator.of(context).pop();
+                  }
+                  : null,
+          style: ElevatedButton.styleFrom(
+            backgroundColor:
+                isValid
+                    ? ElegantLightTheme.primaryBlue
+                    : ElegantLightTheme.textSecondary,
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.check, size: 18),
+              const SizedBox(width: 8),
+              Text(
+                'Confirmar Recepción',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
       ),
     );
   }

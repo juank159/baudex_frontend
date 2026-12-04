@@ -1,4 +1,6 @@
 // lib/features/purchase_orders/data/repositories/purchase_order_offline_repository.dart
+import '../../../../app/core/services/business_profile_service.dart';
+import '../../../inventory/domain/rules/batch_expiry_rules.dart';
 import 'dart:convert';
 import 'package:baudex_desktop/app/data/local/enums/isar_enums.dart';
 import 'package:dartz/dartz.dart';
@@ -1048,6 +1050,8 @@ class PurchaseOrderOfflineRepository implements PurchaseOrderRepository {
         return Left(CacheFailure('Purchase order not found'));
       }
 
+      final pharmacy = BusinessProfileService.isPharmacy;
+
       // Load items
       await isarPurchaseOrder.items.load();
 
@@ -1094,6 +1098,13 @@ class PurchaseOrderOfflineRepository implements PurchaseOrderRepository {
         if (params.notes != null) {
           isarPurchaseOrder.notes = params.notes;
         }
+        if (pharmacy && params.supplierInvoiceNumber != null) {
+          isarPurchaseOrder.supplierInvoiceNumber = params.supplierInvoiceNumber;
+        }
+        if (pharmacy && params.supplierInvoiceDate != null) {
+          isarPurchaseOrder.supplierInvoiceDate =
+              parseCalendarDay(params.supplierInvoiceDate);
+        }
 
         isarPurchaseOrder.markAsUnsynced();
         await _isar.isarPurchaseOrders.put(isarPurchaseOrder);
@@ -1114,10 +1125,21 @@ class PurchaseOrderOfflineRepository implements PurchaseOrderRepository {
               if (item.damagedQuantity != null) 'damagedQuantity': item.damagedQuantity,
               if (item.missingQuantity != null) 'missingQuantity': item.missingQuantity,
               if (item.notes != null) 'notes': item.notes,
+              // Farmacia: sin esto el lote escrito sin internet no subía.
+              if (pharmacy && item.supplierLotNumber != null)
+                'supplierLotNumber': item.supplierLotNumber,
+              if (pharmacy && item.expirationDate != null)
+                'expirationDate': item.expirationDate,
+              if (pharmacy && item.sanitaryRegistry != null)
+                'sanitaryRegistry': item.sanitaryRegistry,
             }).toList(),
             if (params.receivedDate != null) 'receivedDate': params.receivedDate!.toIso8601String(),
             if (params.notes != null) 'notes': params.notes,
             if (params.warehouseId != null) 'warehouseId': params.warehouseId,
+            if (pharmacy && params.supplierInvoiceNumber != null)
+              'supplierInvoiceNumber': params.supplierInvoiceNumber,
+            if (pharmacy && params.supplierInvoiceDate != null)
+              'supplierInvoiceDate': params.supplierInvoiceDate,
           },
         );
       } catch (e) {

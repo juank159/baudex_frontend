@@ -13,6 +13,7 @@ import 'dart:ffi';
 import 'dart:io';
 
 import 'package:baudex_desktop/app/core/network/network_info.dart';
+import 'package:baudex_desktop/app/core/services/business_profile_service.dart';
 import 'package:baudex_desktop/app/data/local/enums/isar_enums.dart';
 import 'package:baudex_desktop/app/data/local/isar_database.dart';
 import 'package:baudex_desktop/app/data/local/sync_queue.dart';
@@ -47,6 +48,15 @@ class _Db implements IIsarDatabase {
   final Isar database;
 }
 
+/// Servicio de perfil sin base: solo aplica el valor indicado.
+class _Profile extends BusinessProfileService {
+  _Profile(String profile) : super(_NoIsar()) {
+    apply(profile.isEmpty ? null : profile, null);
+  }
+}
+
+class _NoIsar extends Mock implements Isar {}
+
 class _PoRemote extends Mock implements PurchaseOrderRemoteDataSource {}
 
 class _PoLocal extends Mock implements PurchaseOrderLocalDataSource {}
@@ -74,6 +84,30 @@ class _Sync extends GetxService with Mock implements SyncService {
 }
 
 void main() {
+  // Sin el servicio de perfil registrado (como en cualquier prueba vieja)…
+  group('sin servicio de perfil', () => _suite(registerProfile: null));
+  // …con el servicio registrado y perfil general (servidor nuevo)…
+  group('perfil general', () => _suite(registerProfile: 'general'));
+  // …y con un servidor anterior, que no envía el perfil.
+  group('servidor anterior', () => _suite(registerProfile: ''));
+
+  test('las referencias no llevan ningún campo de farmacia', () {
+    for (final file in Directory(referenceDir).listSync().whereType<File>()) {
+      final text = file.readAsStringSync();
+      for (final field in [
+        'sanitaryRegistry',
+        'supplierInvoiceNumber',
+        'supplierInvoiceDate',
+        'hasExpirationTracking',
+        'businessProfile',
+      ]) {
+        expect(text.contains(field), isFalse, reason: '${file.path}: $field');
+      }
+    }
+  });
+}
+
+void _suite({required String? registerProfile}) {
   late _Network network;
   late _Sync sync;
 
@@ -90,6 +124,10 @@ void main() {
     when(() => network.isConnected).thenAnswer((_) async => false);
     sync = _Sync();
     Get.put<SyncService>(sync);
+    if (registerProfile != null) {
+      Get.put<BusinessProfileService>(_Profile(registerProfile));
+    }
+    expect(BusinessProfileService.isPharmacy, isFalse);
   });
 
   tearDown(Get.reset);

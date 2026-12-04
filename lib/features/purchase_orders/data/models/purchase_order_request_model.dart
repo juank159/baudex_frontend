@@ -1,4 +1,5 @@
 // lib/features/purchase_orders/data/models/purchase_order_request_model.dart
+import '../../../../app/core/services/business_profile_service.dart';
 import 'package:json_annotation/json_annotation.dart';
 import '../../domain/entities/purchase_order.dart';
 import '../../domain/repositories/purchase_order_repository.dart';
@@ -300,16 +301,40 @@ class ReceivePurchaseOrderRequestModel {
   final String? receivedDate;
   final String? notes;
 
+  // Farmacia: factura del proveedor. No pasan por el código generado: solo
+  // se envían desde [toJson] y solo si el negocio es farmacia.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  final String? supplierInvoiceNumber;
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  final String? supplierInvoiceDate;
+
   const ReceivePurchaseOrderRequestModel({
     required this.receivedItems,
     this.receivedDate,
     this.notes,
+    this.supplierInvoiceNumber,
+    this.supplierInvoiceDate,
   });
 
   factory ReceivePurchaseOrderRequestModel.fromJson(Map<String, dynamic> json) =>
       _$ReceivePurchaseOrderRequestModelFromJson(json);
 
-  Map<String, dynamic> toJson() => _$ReceivePurchaseOrderRequestModelToJson(this);
+  /// Único punto por donde sale una recepción hacia el servidor (en línea y
+  /// al reenviar la cola). En un negocio general el cuerpo es exactamente el
+  /// de siempre: los campos de farmacia solo se agregan si el perfil está
+  /// encendido Y tienen valor, así que también se quitan si el perfil se
+  /// apagó con recepciones en cola.
+  Map<String, dynamic> toJson() {
+    final json = _$ReceivePurchaseOrderRequestModelToJson(this);
+    if (!BusinessProfileService.isPharmacy) return json;
+    if (supplierInvoiceNumber != null) {
+      json['supplierInvoiceNumber'] = supplierInvoiceNumber;
+    }
+    if (supplierInvoiceDate != null) {
+      json['supplierInvoiceDate'] = supplierInvoiceDate;
+    }
+    return json;
+  }
 
   factory ReceivePurchaseOrderRequestModel.fromParams(ReceivePurchaseOrderParams params) {
     return ReceivePurchaseOrderRequestModel(
@@ -318,6 +343,8 @@ class ReceivePurchaseOrderRequestModel {
           .toList(),
       receivedDate: params.receivedDate?.toIso8601String(),
       notes: params.notes,
+      supplierInvoiceNumber: params.supplierInvoiceNumber,
+      supplierInvoiceDate: params.supplierInvoiceDate,
     );
   }
 }
@@ -331,6 +358,11 @@ class ReceivePurchaseOrderItemRequestModel {
   final String? expirationDate;
   final String? notes;
 
+  // Farmacia: registro INVIMA del lote. Solo sale desde [toJson] y solo si
+  // el negocio es farmacia.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  final String? sanitaryRegistry;
+
   const ReceivePurchaseOrderItemRequestModel({
     required this.purchaseOrderItemId,
     required this.receivedQuantity,
@@ -338,12 +370,19 @@ class ReceivePurchaseOrderItemRequestModel {
     this.supplierLotNumber,
     this.expirationDate,
     this.notes,
+    this.sanitaryRegistry,
   });
 
   factory ReceivePurchaseOrderItemRequestModel.fromJson(Map<String, dynamic> json) =>
       _$ReceivePurchaseOrderItemRequestModelFromJson(json);
 
-  Map<String, dynamic> toJson() => _$ReceivePurchaseOrderItemRequestModelToJson(this);
+  Map<String, dynamic> toJson() {
+    final json = _$ReceivePurchaseOrderItemRequestModelToJson(this);
+    if (sanitaryRegistry != null && BusinessProfileService.isPharmacy) {
+      json['sanitaryRegistry'] = sanitaryRegistry;
+    }
+    return json;
+  }
 
   factory ReceivePurchaseOrderItemRequestModel.fromParams(ReceivePurchaseOrderItemParams params) {
     return ReceivePurchaseOrderItemRequestModel(
@@ -353,6 +392,7 @@ class ReceivePurchaseOrderItemRequestModel {
       supplierLotNumber: params.supplierLotNumber,
       expirationDate: params.expirationDate,
       notes: params.notes,
+      sanitaryRegistry: params.sanitaryRegistry,
     );
   }
 }

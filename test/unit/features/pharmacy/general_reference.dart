@@ -2,6 +2,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:baudex_desktop/app/data/local/sync/purchase_order_receive_mapper.dart';
 import 'package:baudex_desktop/features/purchase_orders/domain/repositories/purchase_order_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -169,10 +170,10 @@ ReceivePurchaseOrderParams legacyResendParams(
   );
 }
 
-/// Punto único que usa la prueba de reenvío. En el commit de referencia es
-/// la copia literal de la 1.0.27.
+/// Punto único que usa la prueba de reenvío: el mapper nuevo de la cola.
+/// La referencia se generó con [legacyResendParams] (copia de la 1.0.27).
 ReceivePurchaseOrderParams resendParams(
   String entityId,
   Map<String, dynamic> data,
 ) =>
-    legacyResendParams(entityId, data);
+    receiveParamsFromQueue(entityId, data);
