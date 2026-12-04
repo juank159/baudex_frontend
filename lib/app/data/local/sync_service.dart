@@ -1,3 +1,4 @@
+import 'sync/purchase_order_receive_mapper.dart';
 import 'package:baudex_desktop/app/core/session/user_activity.dart';
 import 'package:baudex_desktop/app/core/diagnostics/startup_trace.dart';
 import 'package:baudex_desktop/app/core/session/session_gate.dart';
@@ -1783,6 +1784,7 @@ class SyncService extends GetxService {
           if (createOp.entityType == 'PurchaseOrder' || createOp.entityType == 'purchase_order') {
             String? warehouseId;
             List<dynamic>? receiveItems;
+            Map<String, dynamic>? receiveHeader;
             // Determinar el estado final basándose en las acciones de las UPDATEs
             // Prioridad: receive > send > approve
             String? finalStatus;
@@ -1794,6 +1796,17 @@ class SyncService extends GetxService {
                 if (action == 'receive') {
                   warehouseId = opData['warehouseId'] as String?;
                   receiveItems = opData['items'] as List?;
+                  // Factura del proveedor (solo la trae una farmacia).
+                  if (opData['supplierInvoiceNumber'] != null ||
+                      opData['supplierInvoiceDate'] != null) {
+                    receiveHeader = {
+                      if (opData['supplierInvoiceNumber'] != null)
+                        'supplierInvoiceNumber':
+                            opData['supplierInvoiceNumber'],
+                      if (opData['supplierInvoiceDate'] != null)
+                        'supplierInvoiceDate': opData['supplierInvoiceDate'],
+                    };
+                  }
                   finalStatus = 'received'; // Mayor prioridad
                 } else if (action == 'send' && finalStatus != 'received') {
                   finalStatus = 'sent';
@@ -1809,6 +1822,7 @@ class SyncService extends GetxService {
                 final createData = jsonDecode(createOp.payload);
                 if (warehouseId != null) createData['_receiveWarehouseId'] = warehouseId;
                 if (receiveItems != null) createData['_receiveItems'] = receiveItems;
+                if (receiveHeader != null) createData['_receiveHeader'] = receiveHeader;
                 if (finalStatus != null) createData['_finalStatus'] = finalStatus;
                 await _isarDatabase.updateSyncOperationPayload(createOp.id, jsonEncode(createData));
                 AppLogger.d(
@@ -7693,6 +7707,19 @@ class SyncService extends GetxService {
                 final serverPO = await remoteDataSource.getPurchaseOrderById(realId);
                 final serverItems = serverPO.items ?? [];
 
+                final lotData = lotDataForServerLines(
+                  serverProductIds: [
+                    for (final serverItem in serverItems)
+                      serverItem.productId ?? '',
+                  ],
+                  localLines: [
+                    for (final local in (isarItems ?? const <PurchaseOrderItem>[]))
+                      LocalOrderLine(id: local.id, productId: local.productId),
+                  ],
+                  queuedItems: data['_receiveItems'] as List?,
+                );
+                var lotIndex = 0;
+
                 // Construir items para recepción con IDs del servidor
                 final receiveItems = serverItems.map((serverItem) {
                   // Buscar la cantidad correspondiente en los items de ISAR
@@ -7707,15 +7734,24 @@ class SyncService extends GetxService {
                     ),
                   );
 
+                  // Lote, vencimiento e INVIMA escritos al recibir sin
+                  // internet: se buscan por producto en la recepción
+                  // encolada (los ids de línea cambiaron al subir).
+                  final lot = lotData[lotIndex++];
                   return ReceivePurchaseOrderItemParams(
                     itemId: serverItem.id ?? '',
                     receivedQuantity: (isarItem.receivedQuantity ?? 0) > 0
                         ? isarItem.receivedQuantity!
                         : isarItem.quantity,
                     notes: isarItem.notes,
+                    supplierLotNumber: lot.supplierLotNumber,
+                    expirationDate: lot.expirationDate,
+                    sanitaryRegistry: lot.sanitaryRegistry,
                   );
                 }).toList();
 
+                final queuedInvoice =
+                    queuedSupplierInvoice(data['_receiveHeader']);
                 await remoteDataSource.receivePurchaseOrder(
                   ReceivePurchaseOrderParams(
                     id: realId,
@@ -7723,6 +7759,8 @@ class SyncService extends GetxService {
                     receivedDate: DateTime.now(),
                     notes: finalData['notes'] as String?,
                     warehouseId: isarWarehouseId,
+                    supplierInvoiceNumber: queuedInvoice.number,
+                    supplierInvoiceDate: queuedInvoice.date,
                   ),
                 );
                 AppLogger.i('PO $realId recibida en servidor (transición offline) - inventario actualizado por backend', tag: 'SYNC');
@@ -7810,23 +7848,10 @@ class SyncService extends GetxService {
                 AppLogger.i('Orden de compra enviada en servidor', tag: 'SYNC');
                 break;
               case 'receive':
-                final receiveItems = (data['items'] as List?)?.map((item) {
-                  return ReceivePurchaseOrderItemParams(
-                    itemId: (item['itemId'] ?? item['purchaseOrderItemId']) as String,
-                    receivedQuantity: (item['receivedQuantity'] as num).toInt(),
-                    notes: item['notes'] as String?,
-                  );
-                }).toList() ?? [];
+                // Con lote, vencimiento, INVIMA y factura del proveedor
+                // (antes se perdían al reenviar).
                 await remoteDataSource.receivePurchaseOrder(
-                  ReceivePurchaseOrderParams(
-                    id: operation.entityId,
-                    items: receiveItems,
-                    receivedDate: data['receivedDate'] != null
-                        ? DateTime.parse(data['receivedDate'])
-                        : null,
-                    notes: data['notes'] as String?,
-                    warehouseId: data['warehouseId'] as String?,
-                  ),
+                  receiveParamsFromQueue(operation.entityId, data),
                 );
                 AppLogger.i('Orden de compra recibida en servidor', tag: 'SYNC');
 
