@@ -1,3 +1,4 @@
+import 'app/core/services/business_profile_service.dart';
 import 'app/core/session/user_activity.dart';
 import 'app/core/session/app_idle.dart';
 import 'app/core/storage/secure_storage_service.dart';
@@ -115,6 +116,10 @@ void main() async {
 
     // PASO 3: Inicializar base de datos ISAR
     await trace.task('abrir la base local', IsarDatabase.instance.initialize);
+
+    // Perfil del negocio (general / farmacia): se lee de la base local, así
+    // que funciona sin internet. Si algo falla, el negocio queda en general.
+    await trace.task('perfil del negocio', _initBusinessProfile);
 
     // Tiempos reales de las acciones (iniciar sesión, procesar, menú): se
     // conservan los últimos en un archivo pequeño. Sin esperar.
@@ -332,5 +337,17 @@ class _MyAppState extends State<MyApp> {
       // gana — estos atajos globales NO interceptan.
       builder: GlobalShortcuts.builder,
     );
+  }
+}
+
+/// Registra el interruptor de farmacia con lo guardado en este equipo.
+Future<void> _initBusinessProfile() async {
+  try {
+    if (Get.isRegistered<BusinessProfileService>()) return;
+    final service = BusinessProfileService(IsarDatabase.instance.database);
+    Get.put<BusinessProfileService>(service, permanent: true);
+    await service.init();
+  } catch (_) {
+    // Sin servicio registrado, `BusinessProfileService.isPharmacy` es false.
   }
 }

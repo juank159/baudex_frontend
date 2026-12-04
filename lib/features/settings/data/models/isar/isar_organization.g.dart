@@ -17,180 +17,190 @@ const IsarOrganizationSchema = CollectionSchema(
   name: r'IsarOrganization',
   id: -1987124129506101121,
   properties: {
-    r'createdAt': PropertySchema(
+    r'businessProfile': PropertySchema(
       id: 0,
+      name: r'businessProfile',
+      type: IsarType.string,
+    ),
+    r'createdAt': PropertySchema(
+      id: 1,
       name: r'createdAt',
       type: IsarType.dateTime,
     ),
     r'currency': PropertySchema(
-      id: 1,
+      id: 2,
       name: r'currency',
       type: IsarType.string,
     ),
     r'daysUntilExpiration': PropertySchema(
-      id: 2,
+      id: 3,
       name: r'daysUntilExpiration',
       type: IsarType.long,
     ),
     r'daysUntilExpirationCached': PropertySchema(
-      id: 3,
+      id: 4,
       name: r'daysUntilExpirationCached',
       type: IsarType.long,
     ),
     r'defaultProfitMarginPercentage': PropertySchema(
-      id: 4,
+      id: 5,
       name: r'defaultProfitMarginPercentage',
       type: IsarType.double,
     ),
     r'deletedAt': PropertySchema(
-      id: 5,
+      id: 6,
       name: r'deletedAt',
       type: IsarType.dateTime,
     ),
     r'domain': PropertySchema(
-      id: 6,
+      id: 7,
       name: r'domain',
       type: IsarType.string,
     ),
+    r'expiryQuarantineDays': PropertySchema(
+      id: 8,
+      name: r'expiryQuarantineDays',
+      type: IsarType.long,
+    ),
     r'hasValidSubscription': PropertySchema(
-      id: 7,
+      id: 9,
       name: r'hasValidSubscription',
       type: IsarType.bool,
     ),
     r'isActive': PropertySchema(
-      id: 8,
+      id: 10,
       name: r'isActive',
       type: IsarType.bool,
     ),
     r'isActivePlan': PropertySchema(
-      id: 9,
+      id: 11,
       name: r'isActivePlan',
       type: IsarType.bool,
     ),
     r'isDeleted': PropertySchema(
-      id: 10,
+      id: 12,
       name: r'isDeleted',
       type: IsarType.bool,
     ),
     r'isExpired': PropertySchema(
-      id: 11,
+      id: 13,
       name: r'isExpired',
       type: IsarType.bool,
     ),
     r'isSubscriptionActive': PropertySchema(
-      id: 12,
+      id: 14,
       name: r'isSubscriptionActive',
       type: IsarType.bool,
     ),
     r'isSynced': PropertySchema(
-      id: 13,
+      id: 15,
       name: r'isSynced',
       type: IsarType.bool,
     ),
     r'isTrialActive': PropertySchema(
-      id: 14,
+      id: 16,
       name: r'isTrialActive',
       type: IsarType.bool,
     ),
     r'isTrialExpired': PropertySchema(
-      id: 15,
+      id: 17,
       name: r'isTrialExpired',
       type: IsarType.bool,
     ),
     r'lastModifiedAt': PropertySchema(
-      id: 16,
+      id: 18,
       name: r'lastModifiedAt',
       type: IsarType.dateTime,
     ),
     r'lastModifiedBy': PropertySchema(
-      id: 17,
+      id: 19,
       name: r'lastModifiedBy',
       type: IsarType.string,
     ),
     r'lastSyncAt': PropertySchema(
-      id: 18,
+      id: 20,
       name: r'lastSyncAt',
       type: IsarType.dateTime,
     ),
     r'locale': PropertySchema(
-      id: 19,
+      id: 21,
       name: r'locale',
       type: IsarType.string,
     ),
     r'logo': PropertySchema(
-      id: 20,
+      id: 22,
       name: r'logo',
       type: IsarType.string,
     ),
     r'name': PropertySchema(
-      id: 21,
+      id: 23,
       name: r'name',
       type: IsarType.string,
     ),
     r'needsSync': PropertySchema(
-      id: 22,
+      id: 24,
       name: r'needsSync',
       type: IsarType.bool,
     ),
     r'serverId': PropertySchema(
-      id: 23,
+      id: 25,
       name: r'serverId',
       type: IsarType.string,
     ),
     r'settingsJson': PropertySchema(
-      id: 24,
+      id: 26,
       name: r'settingsJson',
       type: IsarType.string,
     ),
     r'slug': PropertySchema(
-      id: 25,
+      id: 27,
       name: r'slug',
       type: IsarType.string,
     ),
     r'subscriptionEndDate': PropertySchema(
-      id: 26,
+      id: 28,
       name: r'subscriptionEndDate',
       type: IsarType.dateTime,
     ),
     r'subscriptionPlan': PropertySchema(
-      id: 27,
+      id: 29,
       name: r'subscriptionPlan',
       type: IsarType.string,
       enumMap: _IsarOrganizationsubscriptionPlanEnumValueMap,
     ),
     r'subscriptionStartDate': PropertySchema(
-      id: 28,
+      id: 30,
       name: r'subscriptionStartDate',
       type: IsarType.dateTime,
     ),
     r'subscriptionStatus': PropertySchema(
-      id: 29,
+      id: 31,
       name: r'subscriptionStatus',
       type: IsarType.string,
       enumMap: _IsarOrganizationsubscriptionStatusEnumValueMap,
     ),
     r'timezone': PropertySchema(
-      id: 30,
+      id: 32,
       name: r'timezone',
       type: IsarType.string,
     ),
     r'trialEndDate': PropertySchema(
-      id: 31,
+      id: 33,
       name: r'trialEndDate',
       type: IsarType.dateTime,
     ),
     r'trialStartDate': PropertySchema(
-      id: 32,
+      id: 34,
       name: r'trialStartDate',
       type: IsarType.dateTime,
     ),
     r'updatedAt': PropertySchema(
-      id: 33,
+      id: 35,
       name: r'updatedAt',
       type: IsarType.dateTime,
     ),
     r'version': PropertySchema(
-      id: 34,
+      id: 36,
       name: r'version',
       type: IsarType.long,
     )
@@ -255,6 +265,12 @@ int _isarOrganizationEstimateSize(
   Map<Type, List<int>> allOffsets,
 ) {
   var bytesCount = offsets.last;
+  {
+    final value = object.businessProfile;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
   bytesCount += 3 + object.currency.length * 3;
   {
     final value = object.domain;
@@ -296,41 +312,43 @@ void _isarOrganizationSerialize(
   List<int> offsets,
   Map<Type, List<int>> allOffsets,
 ) {
-  writer.writeDateTime(offsets[0], object.createdAt);
-  writer.writeString(offsets[1], object.currency);
-  writer.writeLong(offsets[2], object.daysUntilExpiration);
-  writer.writeLong(offsets[3], object.daysUntilExpirationCached);
-  writer.writeDouble(offsets[4], object.defaultProfitMarginPercentage);
-  writer.writeDateTime(offsets[5], object.deletedAt);
-  writer.writeString(offsets[6], object.domain);
-  writer.writeBool(offsets[7], object.hasValidSubscription);
-  writer.writeBool(offsets[8], object.isActive);
-  writer.writeBool(offsets[9], object.isActivePlan);
-  writer.writeBool(offsets[10], object.isDeleted);
-  writer.writeBool(offsets[11], object.isExpired);
-  writer.writeBool(offsets[12], object.isSubscriptionActive);
-  writer.writeBool(offsets[13], object.isSynced);
-  writer.writeBool(offsets[14], object.isTrialActive);
-  writer.writeBool(offsets[15], object.isTrialExpired);
-  writer.writeDateTime(offsets[16], object.lastModifiedAt);
-  writer.writeString(offsets[17], object.lastModifiedBy);
-  writer.writeDateTime(offsets[18], object.lastSyncAt);
-  writer.writeString(offsets[19], object.locale);
-  writer.writeString(offsets[20], object.logo);
-  writer.writeString(offsets[21], object.name);
-  writer.writeBool(offsets[22], object.needsSync);
-  writer.writeString(offsets[23], object.serverId);
-  writer.writeString(offsets[24], object.settingsJson);
-  writer.writeString(offsets[25], object.slug);
-  writer.writeDateTime(offsets[26], object.subscriptionEndDate);
-  writer.writeString(offsets[27], object.subscriptionPlan.name);
-  writer.writeDateTime(offsets[28], object.subscriptionStartDate);
-  writer.writeString(offsets[29], object.subscriptionStatus.name);
-  writer.writeString(offsets[30], object.timezone);
-  writer.writeDateTime(offsets[31], object.trialEndDate);
-  writer.writeDateTime(offsets[32], object.trialStartDate);
-  writer.writeDateTime(offsets[33], object.updatedAt);
-  writer.writeLong(offsets[34], object.version);
+  writer.writeString(offsets[0], object.businessProfile);
+  writer.writeDateTime(offsets[1], object.createdAt);
+  writer.writeString(offsets[2], object.currency);
+  writer.writeLong(offsets[3], object.daysUntilExpiration);
+  writer.writeLong(offsets[4], object.daysUntilExpirationCached);
+  writer.writeDouble(offsets[5], object.defaultProfitMarginPercentage);
+  writer.writeDateTime(offsets[6], object.deletedAt);
+  writer.writeString(offsets[7], object.domain);
+  writer.writeLong(offsets[8], object.expiryQuarantineDays);
+  writer.writeBool(offsets[9], object.hasValidSubscription);
+  writer.writeBool(offsets[10], object.isActive);
+  writer.writeBool(offsets[11], object.isActivePlan);
+  writer.writeBool(offsets[12], object.isDeleted);
+  writer.writeBool(offsets[13], object.isExpired);
+  writer.writeBool(offsets[14], object.isSubscriptionActive);
+  writer.writeBool(offsets[15], object.isSynced);
+  writer.writeBool(offsets[16], object.isTrialActive);
+  writer.writeBool(offsets[17], object.isTrialExpired);
+  writer.writeDateTime(offsets[18], object.lastModifiedAt);
+  writer.writeString(offsets[19], object.lastModifiedBy);
+  writer.writeDateTime(offsets[20], object.lastSyncAt);
+  writer.writeString(offsets[21], object.locale);
+  writer.writeString(offsets[22], object.logo);
+  writer.writeString(offsets[23], object.name);
+  writer.writeBool(offsets[24], object.needsSync);
+  writer.writeString(offsets[25], object.serverId);
+  writer.writeString(offsets[26], object.settingsJson);
+  writer.writeString(offsets[27], object.slug);
+  writer.writeDateTime(offsets[28], object.subscriptionEndDate);
+  writer.writeString(offsets[29], object.subscriptionPlan.name);
+  writer.writeDateTime(offsets[30], object.subscriptionStartDate);
+  writer.writeString(offsets[31], object.subscriptionStatus.name);
+  writer.writeString(offsets[32], object.timezone);
+  writer.writeDateTime(offsets[33], object.trialEndDate);
+  writer.writeDateTime(offsets[34], object.trialStartDate);
+  writer.writeDateTime(offsets[35], object.updatedAt);
+  writer.writeLong(offsets[36], object.version);
 }
 
 IsarOrganization _isarOrganizationDeserialize(
@@ -340,40 +358,42 @@ IsarOrganization _isarOrganizationDeserialize(
   Map<Type, List<int>> allOffsets,
 ) {
   final object = IsarOrganization();
-  object.createdAt = reader.readDateTime(offsets[0]);
-  object.currency = reader.readString(offsets[1]);
-  object.daysUntilExpirationCached = reader.readLongOrNull(offsets[3]);
-  object.defaultProfitMarginPercentage = reader.readDoubleOrNull(offsets[4]);
-  object.deletedAt = reader.readDateTimeOrNull(offsets[5]);
-  object.domain = reader.readStringOrNull(offsets[6]);
-  object.hasValidSubscription = reader.readBoolOrNull(offsets[7]);
+  object.businessProfile = reader.readStringOrNull(offsets[0]);
+  object.createdAt = reader.readDateTime(offsets[1]);
+  object.currency = reader.readString(offsets[2]);
+  object.daysUntilExpirationCached = reader.readLongOrNull(offsets[4]);
+  object.defaultProfitMarginPercentage = reader.readDoubleOrNull(offsets[5]);
+  object.deletedAt = reader.readDateTimeOrNull(offsets[6]);
+  object.domain = reader.readStringOrNull(offsets[7]);
+  object.expiryQuarantineDays = reader.readLongOrNull(offsets[8]);
+  object.hasValidSubscription = reader.readBoolOrNull(offsets[9]);
   object.id = id;
-  object.isActive = reader.readBool(offsets[8]);
-  object.isActivePlan = reader.readBoolOrNull(offsets[9]);
-  object.isSynced = reader.readBool(offsets[13]);
-  object.isTrialExpired = reader.readBoolOrNull(offsets[15]);
-  object.lastModifiedAt = reader.readDateTimeOrNull(offsets[16]);
-  object.lastModifiedBy = reader.readStringOrNull(offsets[17]);
-  object.lastSyncAt = reader.readDateTimeOrNull(offsets[18]);
-  object.locale = reader.readString(offsets[19]);
-  object.logo = reader.readStringOrNull(offsets[20]);
-  object.name = reader.readString(offsets[21]);
-  object.serverId = reader.readString(offsets[23]);
-  object.settingsJson = reader.readStringOrNull(offsets[24]);
-  object.slug = reader.readString(offsets[25]);
-  object.subscriptionEndDate = reader.readDateTimeOrNull(offsets[26]);
+  object.isActive = reader.readBool(offsets[10]);
+  object.isActivePlan = reader.readBoolOrNull(offsets[11]);
+  object.isSynced = reader.readBool(offsets[15]);
+  object.isTrialExpired = reader.readBoolOrNull(offsets[17]);
+  object.lastModifiedAt = reader.readDateTimeOrNull(offsets[18]);
+  object.lastModifiedBy = reader.readStringOrNull(offsets[19]);
+  object.lastSyncAt = reader.readDateTimeOrNull(offsets[20]);
+  object.locale = reader.readString(offsets[21]);
+  object.logo = reader.readStringOrNull(offsets[22]);
+  object.name = reader.readString(offsets[23]);
+  object.serverId = reader.readString(offsets[25]);
+  object.settingsJson = reader.readStringOrNull(offsets[26]);
+  object.slug = reader.readString(offsets[27]);
+  object.subscriptionEndDate = reader.readDateTimeOrNull(offsets[28]);
   object.subscriptionPlan = _IsarOrganizationsubscriptionPlanValueEnumMap[
-          reader.readStringOrNull(offsets[27])] ??
-      IsarSubscriptionPlan.trial;
-  object.subscriptionStartDate = reader.readDateTimeOrNull(offsets[28]);
-  object.subscriptionStatus = _IsarOrganizationsubscriptionStatusValueEnumMap[
           reader.readStringOrNull(offsets[29])] ??
+      IsarSubscriptionPlan.trial;
+  object.subscriptionStartDate = reader.readDateTimeOrNull(offsets[30]);
+  object.subscriptionStatus = _IsarOrganizationsubscriptionStatusValueEnumMap[
+          reader.readStringOrNull(offsets[31])] ??
       IsarSubscriptionStatus.active;
-  object.timezone = reader.readString(offsets[30]);
-  object.trialEndDate = reader.readDateTimeOrNull(offsets[31]);
-  object.trialStartDate = reader.readDateTimeOrNull(offsets[32]);
-  object.updatedAt = reader.readDateTime(offsets[33]);
-  object.version = reader.readLong(offsets[34]);
+  object.timezone = reader.readString(offsets[32]);
+  object.trialEndDate = reader.readDateTimeOrNull(offsets[33]);
+  object.trialStartDate = reader.readDateTimeOrNull(offsets[34]);
+  object.updatedAt = reader.readDateTime(offsets[35]);
+  object.version = reader.readLong(offsets[36]);
   return object;
 }
 
@@ -385,29 +405,29 @@ P _isarOrganizationDeserializeProp<P>(
 ) {
   switch (propertyId) {
     case 0:
-      return (reader.readDateTime(offset)) as P;
+      return (reader.readStringOrNull(offset)) as P;
     case 1:
-      return (reader.readString(offset)) as P;
+      return (reader.readDateTime(offset)) as P;
     case 2:
-      return (reader.readLongOrNull(offset)) as P;
+      return (reader.readString(offset)) as P;
     case 3:
       return (reader.readLongOrNull(offset)) as P;
     case 4:
-      return (reader.readDoubleOrNull(offset)) as P;
+      return (reader.readLongOrNull(offset)) as P;
     case 5:
-      return (reader.readDateTimeOrNull(offset)) as P;
+      return (reader.readDoubleOrNull(offset)) as P;
     case 6:
-      return (reader.readStringOrNull(offset)) as P;
+      return (reader.readDateTimeOrNull(offset)) as P;
     case 7:
-      return (reader.readBoolOrNull(offset)) as P;
+      return (reader.readStringOrNull(offset)) as P;
     case 8:
-      return (reader.readBool(offset)) as P;
+      return (reader.readLongOrNull(offset)) as P;
     case 9:
       return (reader.readBoolOrNull(offset)) as P;
     case 10:
       return (reader.readBool(offset)) as P;
     case 11:
-      return (reader.readBool(offset)) as P;
+      return (reader.readBoolOrNull(offset)) as P;
     case 12:
       return (reader.readBool(offset)) as P;
     case 13:
@@ -415,48 +435,52 @@ P _isarOrganizationDeserializeProp<P>(
     case 14:
       return (reader.readBool(offset)) as P;
     case 15:
-      return (reader.readBoolOrNull(offset)) as P;
+      return (reader.readBool(offset)) as P;
     case 16:
-      return (reader.readDateTimeOrNull(offset)) as P;
+      return (reader.readBool(offset)) as P;
     case 17:
-      return (reader.readStringOrNull(offset)) as P;
+      return (reader.readBoolOrNull(offset)) as P;
     case 18:
       return (reader.readDateTimeOrNull(offset)) as P;
     case 19:
-      return (reader.readString(offset)) as P;
-    case 20:
       return (reader.readStringOrNull(offset)) as P;
+    case 20:
+      return (reader.readDateTimeOrNull(offset)) as P;
     case 21:
       return (reader.readString(offset)) as P;
     case 22:
-      return (reader.readBool(offset)) as P;
+      return (reader.readStringOrNull(offset)) as P;
     case 23:
       return (reader.readString(offset)) as P;
     case 24:
-      return (reader.readStringOrNull(offset)) as P;
+      return (reader.readBool(offset)) as P;
     case 25:
       return (reader.readString(offset)) as P;
     case 26:
-      return (reader.readDateTimeOrNull(offset)) as P;
+      return (reader.readStringOrNull(offset)) as P;
     case 27:
-      return (_IsarOrganizationsubscriptionPlanValueEnumMap[
-              reader.readStringOrNull(offset)] ??
-          IsarSubscriptionPlan.trial) as P;
+      return (reader.readString(offset)) as P;
     case 28:
       return (reader.readDateTimeOrNull(offset)) as P;
     case 29:
+      return (_IsarOrganizationsubscriptionPlanValueEnumMap[
+              reader.readStringOrNull(offset)] ??
+          IsarSubscriptionPlan.trial) as P;
+    case 30:
+      return (reader.readDateTimeOrNull(offset)) as P;
+    case 31:
       return (_IsarOrganizationsubscriptionStatusValueEnumMap[
               reader.readStringOrNull(offset)] ??
           IsarSubscriptionStatus.active) as P;
-    case 30:
-      return (reader.readString(offset)) as P;
-    case 31:
-      return (reader.readDateTimeOrNull(offset)) as P;
     case 32:
-      return (reader.readDateTimeOrNull(offset)) as P;
+      return (reader.readString(offset)) as P;
     case 33:
-      return (reader.readDateTime(offset)) as P;
+      return (reader.readDateTimeOrNull(offset)) as P;
     case 34:
+      return (reader.readDateTimeOrNull(offset)) as P;
+    case 35:
+      return (reader.readDateTime(offset)) as P;
+    case 36:
       return (reader.readLong(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -826,6 +850,160 @@ extension IsarOrganizationQueryWhere
 
 extension IsarOrganizationQueryFilter
     on QueryBuilder<IsarOrganization, IsarOrganization, QFilterCondition> {
+  QueryBuilder<IsarOrganization, IsarOrganization, QAfterFilterCondition>
+      businessProfileIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(const FilterCondition.isNull(
+        property: r'businessProfile',
+      ));
+    });
+  }
+
+  QueryBuilder<IsarOrganization, IsarOrganization, QAfterFilterCondition>
+      businessProfileIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(const FilterCondition.isNotNull(
+        property: r'businessProfile',
+      ));
+    });
+  }
+
+  QueryBuilder<IsarOrganization, IsarOrganization, QAfterFilterCondition>
+      businessProfileEqualTo(
+    String? value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'businessProfile',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<IsarOrganization, IsarOrganization, QAfterFilterCondition>
+      businessProfileGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'businessProfile',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<IsarOrganization, IsarOrganization, QAfterFilterCondition>
+      businessProfileLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'businessProfile',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<IsarOrganization, IsarOrganization, QAfterFilterCondition>
+      businessProfileBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'businessProfile',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<IsarOrganization, IsarOrganization, QAfterFilterCondition>
+      businessProfileStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.startsWith(
+        property: r'businessProfile',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<IsarOrganization, IsarOrganization, QAfterFilterCondition>
+      businessProfileEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.endsWith(
+        property: r'businessProfile',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<IsarOrganization, IsarOrganization, QAfterFilterCondition>
+      businessProfileContains(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.contains(
+        property: r'businessProfile',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<IsarOrganization, IsarOrganization, QAfterFilterCondition>
+      businessProfileMatches(String pattern, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.matches(
+        property: r'businessProfile',
+        wildcard: pattern,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<IsarOrganization, IsarOrganization, QAfterFilterCondition>
+      businessProfileIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'businessProfile',
+        value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<IsarOrganization, IsarOrganization, QAfterFilterCondition>
+      businessProfileIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        property: r'businessProfile',
+        value: '',
+      ));
+    });
+  }
+
   QueryBuilder<IsarOrganization, IsarOrganization, QAfterFilterCondition>
       createdAtEqualTo(DateTime value) {
     return QueryBuilder.apply(this, (query) {
@@ -1474,6 +1652,80 @@ extension IsarOrganizationQueryFilter
       return query.addFilterCondition(FilterCondition.greaterThan(
         property: r'domain',
         value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<IsarOrganization, IsarOrganization, QAfterFilterCondition>
+      expiryQuarantineDaysIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(const FilterCondition.isNull(
+        property: r'expiryQuarantineDays',
+      ));
+    });
+  }
+
+  QueryBuilder<IsarOrganization, IsarOrganization, QAfterFilterCondition>
+      expiryQuarantineDaysIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(const FilterCondition.isNotNull(
+        property: r'expiryQuarantineDays',
+      ));
+    });
+  }
+
+  QueryBuilder<IsarOrganization, IsarOrganization, QAfterFilterCondition>
+      expiryQuarantineDaysEqualTo(int? value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'expiryQuarantineDays',
+        value: value,
+      ));
+    });
+  }
+
+  QueryBuilder<IsarOrganization, IsarOrganization, QAfterFilterCondition>
+      expiryQuarantineDaysGreaterThan(
+    int? value, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'expiryQuarantineDays',
+        value: value,
+      ));
+    });
+  }
+
+  QueryBuilder<IsarOrganization, IsarOrganization, QAfterFilterCondition>
+      expiryQuarantineDaysLessThan(
+    int? value, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'expiryQuarantineDays',
+        value: value,
+      ));
+    });
+  }
+
+  QueryBuilder<IsarOrganization, IsarOrganization, QAfterFilterCondition>
+      expiryQuarantineDaysBetween(
+    int? lower,
+    int? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'expiryQuarantineDays',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
       ));
     });
   }
@@ -3668,6 +3920,20 @@ extension IsarOrganizationQueryLinks
 extension IsarOrganizationQuerySortBy
     on QueryBuilder<IsarOrganization, IsarOrganization, QSortBy> {
   QueryBuilder<IsarOrganization, IsarOrganization, QAfterSortBy>
+      sortByBusinessProfile() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'businessProfile', Sort.asc);
+    });
+  }
+
+  QueryBuilder<IsarOrganization, IsarOrganization, QAfterSortBy>
+      sortByBusinessProfileDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'businessProfile', Sort.desc);
+    });
+  }
+
+  QueryBuilder<IsarOrganization, IsarOrganization, QAfterSortBy>
       sortByCreatedAt() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'createdAt', Sort.asc);
@@ -3762,6 +4028,20 @@ extension IsarOrganizationQuerySortBy
       sortByDomainDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'domain', Sort.desc);
+    });
+  }
+
+  QueryBuilder<IsarOrganization, IsarOrganization, QAfterSortBy>
+      sortByExpiryQuarantineDays() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'expiryQuarantineDays', Sort.asc);
+    });
+  }
+
+  QueryBuilder<IsarOrganization, IsarOrganization, QAfterSortBy>
+      sortByExpiryQuarantineDaysDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'expiryQuarantineDays', Sort.desc);
     });
   }
 
@@ -4158,6 +4438,20 @@ extension IsarOrganizationQuerySortBy
 extension IsarOrganizationQuerySortThenBy
     on QueryBuilder<IsarOrganization, IsarOrganization, QSortThenBy> {
   QueryBuilder<IsarOrganization, IsarOrganization, QAfterSortBy>
+      thenByBusinessProfile() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'businessProfile', Sort.asc);
+    });
+  }
+
+  QueryBuilder<IsarOrganization, IsarOrganization, QAfterSortBy>
+      thenByBusinessProfileDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'businessProfile', Sort.desc);
+    });
+  }
+
+  QueryBuilder<IsarOrganization, IsarOrganization, QAfterSortBy>
       thenByCreatedAt() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'createdAt', Sort.asc);
@@ -4252,6 +4546,20 @@ extension IsarOrganizationQuerySortThenBy
       thenByDomainDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'domain', Sort.desc);
+    });
+  }
+
+  QueryBuilder<IsarOrganization, IsarOrganization, QAfterSortBy>
+      thenByExpiryQuarantineDays() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'expiryQuarantineDays', Sort.asc);
+    });
+  }
+
+  QueryBuilder<IsarOrganization, IsarOrganization, QAfterSortBy>
+      thenByExpiryQuarantineDaysDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'expiryQuarantineDays', Sort.desc);
     });
   }
 
@@ -4661,6 +4969,14 @@ extension IsarOrganizationQuerySortThenBy
 extension IsarOrganizationQueryWhereDistinct
     on QueryBuilder<IsarOrganization, IsarOrganization, QDistinct> {
   QueryBuilder<IsarOrganization, IsarOrganization, QDistinct>
+      distinctByBusinessProfile({bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'businessProfile',
+          caseSensitive: caseSensitive);
+    });
+  }
+
+  QueryBuilder<IsarOrganization, IsarOrganization, QDistinct>
       distinctByCreatedAt() {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'createdAt');
@@ -4706,6 +5022,13 @@ extension IsarOrganizationQueryWhereDistinct
       {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'domain', caseSensitive: caseSensitive);
+    });
+  }
+
+  QueryBuilder<IsarOrganization, IsarOrganization, QDistinct>
+      distinctByExpiryQuarantineDays() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'expiryQuarantineDays');
     });
   }
 
@@ -4917,6 +5240,13 @@ extension IsarOrganizationQueryProperty
     });
   }
 
+  QueryBuilder<IsarOrganization, String?, QQueryOperations>
+      businessProfileProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'businessProfile');
+    });
+  }
+
   QueryBuilder<IsarOrganization, DateTime, QQueryOperations>
       createdAtProperty() {
     return QueryBuilder.apply(this, (query) {
@@ -4961,6 +5291,13 @@ extension IsarOrganizationQueryProperty
   QueryBuilder<IsarOrganization, String?, QQueryOperations> domainProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'domain');
+    });
+  }
+
+  QueryBuilder<IsarOrganization, int?, QQueryOperations>
+      expiryQuarantineDaysProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'expiryQuarantineDays');
     });
   }
 

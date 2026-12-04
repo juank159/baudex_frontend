@@ -100,6 +100,15 @@ class Organization extends Equatable {
   final int? daysUntilExpiration;
   final bool? isActivePlan;
 
+  /// Perfil del negocio tal como lo devuelve el servidor en el primer nivel
+  /// de la respuesta (`'general'` o `'pharmacy'`). `null` = el servidor no lo
+  /// envió (versión anterior): el negocio se trata como general. Solo lo
+  /// cambia Baudity; la app nunca lo envía.
+  final String? businessProfile;
+
+  /// Días de cuarentena antes del vencimiento (farmacia). `null` = 90.
+  final int? expiryQuarantineDays;
+
   const Organization({
     required this.id,
     required this.name,
@@ -126,6 +135,8 @@ class Organization extends Equatable {
     this.isTrialExpired,
     this.daysUntilExpiration,
     this.isActivePlan,
+    this.businessProfile,
+    this.expiryQuarantineDays,
   });
 
   // Computed properties
@@ -216,8 +227,12 @@ class Organization extends Equatable {
     bool? isTrialExpired,
     int? daysUntilExpiration,
     bool? isActivePlan,
+    String? businessProfile,
+    int? expiryQuarantineDays,
   }) {
     return Organization(
+      businessProfile: businessProfile ?? this.businessProfile,
+      expiryQuarantineDays: expiryQuarantineDays ?? this.expiryQuarantineDays,
       id: id ?? this.id,
       name: name ?? this.name,
       slug: slug ?? this.slug,
@@ -248,6 +263,8 @@ class Organization extends Equatable {
 
   @override
   List<Object?> get props => [
+        businessProfile,
+        expiryQuarantineDays,
         id,
         name,
         slug,

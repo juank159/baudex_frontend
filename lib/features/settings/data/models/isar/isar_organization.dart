@@ -52,6 +52,11 @@ class IsarOrganization {
   int? daysUntilExpirationCached;
   bool? isActivePlan;
 
+  // Perfil del negocio ('general' | 'pharmacy') y días de cuarentena, tal
+  // como los envió el servidor en el primer nivel. Vacíos = general / 90.
+  String? businessProfile;
+  int? expiryQuarantineDays;
+
   // Campos de auditoría
   late DateTime createdAt;
   late DateTime updatedAt;
@@ -99,6 +104,8 @@ class IsarOrganization {
     this.version = 0,
     this.lastModifiedAt,
     this.lastModifiedBy,
+    this.businessProfile,
+    this.expiryQuarantineDays,
   });
 
   // ==================== MAPPERS ====================
@@ -137,6 +144,8 @@ class IsarOrganization {
       updatedAt: entity.updatedAt,
       isSynced: true,
       lastSyncAt: DateTime.now(),
+      businessProfile: entity.businessProfile,
+      expiryQuarantineDays: entity.expiryQuarantineDays,
     );
   }
 
@@ -177,6 +186,8 @@ class IsarOrganization {
       isActivePlan: isActivePlan,
       createdAt: createdAt,
       updatedAt: updatedAt,
+      businessProfile: businessProfile,
+      expiryQuarantineDays: expiryQuarantineDays,
     );
   }
 
@@ -205,6 +216,10 @@ class IsarOrganization {
     isTrialExpired = entity.isTrialExpired;
     daysUntilExpirationCached = entity.daysUntilExpiration;
     isActivePlan = entity.isActivePlan;
+    // Lo que diga el servidor, también cuando no lo dice (servidor anterior
+    // o perfil apagado): vacío = negocio general.
+    businessProfile = entity.businessProfile;
+    expiryQuarantineDays = entity.expiryQuarantineDays;
     updatedAt = entity.updatedAt;
     markAsSynced();
   }

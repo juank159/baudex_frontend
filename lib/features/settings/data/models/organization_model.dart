@@ -29,6 +29,8 @@ class OrganizationModel extends Organization {
     super.isTrialExpired,
     super.daysUntilExpiration,
     super.isActivePlan,
+    super.businessProfile,
+    super.expiryQuarantineDays,
   });
 
   /// Lectura tolerante: ningún campo opcional nulo, de otro tipo o con una
@@ -78,6 +80,11 @@ class OrganizationModel extends Organization {
       isTrialExpired: r.boolean('isTrialExpired'),
       daysUntilExpiration: r.integer('daysUntilExpiration'),
       isActivePlan: r.boolean('isActivePlan'),
+      // Perfil del negocio: SOLO el campo de primer nivel (nunca
+      // settings.businessProfile). Un servidor anterior no lo envía y la app
+      // se comporta como negocio general.
+      businessProfile: r.string('businessProfile'),
+      expiryQuarantineDays: r.integer('expiryQuarantineDays'),
     );
     issues?.addAll(r.issues);
     issues?.addAll(settings.issues);
