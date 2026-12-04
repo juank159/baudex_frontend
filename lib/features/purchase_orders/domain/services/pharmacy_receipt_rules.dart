@@ -92,8 +92,26 @@ String pharmacyReceiptErrorMessage(
   if (names.length == 1) {
     return 'Falta el lote o la fecha de vencimiento de ${names.single}.';
   }
+  // Con muchos productos la lista de nombres no se lee: se dice cuántos
+  // son y dónde verlos.
+  if (names.length > 3) {
+    return 'Falta el lote o la fecha de vencimiento en ${names.length} '
+        'productos. Están marcados en rojo.';
+  }
   return 'Falta el lote o la fecha de vencimiento de ${names.length} '
       'productos: ${names.join(', ')}.';
+}
+
+/// Id de la primera línea (en el orden de la pantalla) con algo por
+/// corregir, para llevar la vista hasta ella. `null` si no hay errores.
+String? firstPharmacyErrorItemId(
+  Iterable<PharmacyReceiptLine> lines,
+  Map<String, PharmacyReceiptLineErrors> errors,
+) {
+  for (final line in lines) {
+    if (errors.containsKey(line.itemId)) return line.itemId;
+  }
+  return null;
 }
 
 /// Texto limpio o `null` si quedó vacío.
@@ -118,9 +136,42 @@ DateTime? parseDayMonthYear(String text) {
   return date;
 }
 
-/// Pone las barras mientras se escribe: `15012027` → `15/01/2027`.
-String formatTypedDate(String text) {
+/// ¿Lo escrito va como mes y año (`MM/AAAA`)? Se sabe desde el cuarto
+/// dígito: en `DD/MM/AAAA` el tercero y cuarto son el mes (01 a 12); en
+/// `MM/AAAA` son el siglo (20 o 21). No hay confusión posible.
+bool _looksLikeMonthYear(String digits) =>
+    digits.length >= 4 &&
+    (digits.startsWith('20', 2) || digits.startsWith('21', 2));
+
+/// Fecha de vencimiento como viene en la caja: `DD/MM/AAAA` o solo
+/// `MM/AAAA`. Con mes y año se toma el ÚLTIMO día de ese mes (03/2027 →
+/// 31/03/2027; 02/2028 → 29/02/2028), que es hasta cuando el producto
+/// sirve. `null` si está incompleta o no existe.
+DateTime? parseExpiryDate(String text) {
   final digits = text.replaceAll(RegExp(r'[^0-9]'), '');
+  if (digits.length == 8) return parseDayMonthYear(text);
+  if (digits.length != 6 || !_looksLikeMonthYear(digits)) return null;
+  final month = int.parse(digits.substring(0, 2));
+  final year = int.parse(digits.substring(2, 6));
+  if (year < 2000 || year > 2100 || month < 1 || month > 12) return null;
+  // El día 0 del mes siguiente es el último de este.
+  return DateTime(year, month + 1, 0);
+}
+
+/// `true` si [text] se escribió como mes y año (y es una fecha válida).
+bool isMonthYearInput(String text) {
+  final digits = text.replaceAll(RegExp(r'[^0-9]'), '');
+  return digits.length == 6 && parseExpiryDate(text) != null;
+}
+
+/// Pone las barras mientras se escribe: `15012027` → `15/01/2027`. Con
+/// [allowMonthYear], `032027` → `03/2027`.
+String formatTypedDate(String text, {bool allowMonthYear = false}) {
+  final digits = text.replaceAll(RegExp(r'[^0-9]'), '');
+  if (allowMonthYear && _looksLikeMonthYear(digits)) {
+    final clipped = digits.length > 6 ? digits.substring(0, 6) : digits;
+    return '${clipped.substring(0, 2)}/${clipped.substring(2)}';
+  }
   final clipped = digits.length > 8 ? digits.substring(0, 8) : digits;
   final buffer = StringBuffer();
   for (var i = 0; i < clipped.length; i++) {

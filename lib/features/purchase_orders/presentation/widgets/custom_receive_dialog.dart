@@ -82,6 +82,11 @@ class _CustomReceiveDialogState extends State<CustomReceiveDialog> {
   Map<String, PharmacyReceiptLineErrors> _pharmacyErrors = const {};
   String _pharmacyErrorMessage = '';
 
+  /// Una llave por línea, para llevar la vista a la primera con error.
+  late final Map<String, GlobalKey> _itemKeys = {
+    for (final item in _pendingItems) item.id: GlobalKey(),
+  };
+
   List<PharmacyReceiptLine> _pharmacyLines() {
     final pharmacy = widget.pharmacy!;
     return [
@@ -98,20 +103,36 @@ class _CustomReceiveDialogState extends State<CustomReceiveDialog> {
   }
 
   /// `true` si se puede recibir. Si falta algo, lo marca en pantalla.
-  bool _validatePharmacy() {
+  bool _validatePharmacy({bool scrollToFirstError = true}) {
     final lines = _pharmacyLines();
     final errors = pharmacyReceiptErrors(lines);
     setState(() {
       _pharmacyErrors = errors;
       _pharmacyErrorMessage = pharmacyReceiptErrorMessage(lines, errors);
     });
+    if (scrollToFirstError) {
+      final firstId = firstPharmacyErrorItemId(lines, errors);
+      if (firstId != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final target = _itemKeys[firstId]?.currentContext;
+          if (target == null || !mounted) return;
+          Scrollable.ensureVisible(
+            target,
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOut,
+            alignment: 0.05,
+          );
+        });
+      }
+    }
     return errors.isEmpty;
   }
 
-  /// Vuelve a revisar solo si ya se había marcado algún error.
+  /// Vuelve a revisar solo si ya se había marcado algún error (sin mover la
+  /// vista: la persona está escribiendo).
   void _refreshPharmacyErrors() {
     if (_pharmacyErrors.isEmpty) return;
-    _validatePharmacy();
+    _validatePharmacy(scrollToFirstError: false);
   }
 
   @override
@@ -182,8 +203,28 @@ class _CustomReceiveDialogState extends State<CustomReceiveDialog> {
     }
   }
 
+  /// Farmacia en celular: el diálogo ocupa toda la pantalla (con lote,
+  /// INVIMA y vencimiento por producto, el diálogo flotante queda estrecho).
+  /// En un negocio general el diálogo es el de siempre en cualquier tamaño.
+  bool _fullScreen(BuildContext context) =>
+      widget.pharmacy != null && MediaQuery.of(context).size.width < 600;
+
   @override
   Widget build(BuildContext context) {
+    if (_fullScreen(context)) {
+      return Dialog.fullscreen(
+        backgroundColor: ElegantLightTheme.backgroundColor,
+        child: SafeArea(
+          child: Column(
+            children: [
+              _buildHeader(),
+              Expanded(child: _buildContent()),
+              _buildFooter(),
+            ],
+          ),
+        ),
+      );
+    }
     return Dialog(
       backgroundColor: Colors.transparent,
       child: Container(
@@ -226,13 +267,16 @@ class _CustomReceiveDialogState extends State<CustomReceiveDialog> {
   }
 
   Widget _buildHeader() {
+    final full = _fullScreen(context);
     return Container(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(full ? 16 : 24),
       decoration: BoxDecoration(
-        borderRadius: const BorderRadius.only(
-          topLeft: Radius.circular(20),
-          topRight: Radius.circular(20),
-        ),
+        borderRadius: full
+            ? BorderRadius.zero
+            : const BorderRadius.only(
+                topLeft: Radius.circular(20),
+                topRight: Radius.circular(20),
+              ),
         gradient: LinearGradient(
           colors: [
             ElegantLightTheme.primaryBlue.withOpacity(0.1),
@@ -260,7 +304,7 @@ class _CustomReceiveDialogState extends State<CustomReceiveDialog> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Recepción Personalizada',
+                  'Recibir mercancía',
                   style: TextStyle(
                     color: ElegantLightTheme.textPrimary,
                     fontSize: 20,
@@ -290,7 +334,7 @@ class _CustomReceiveDialogState extends State<CustomReceiveDialog> {
 
   Widget _buildContent() {
     return Padding(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(_fullScreen(context) ? 12 : 24),
       child: Scrollbar(
         controller: _scrollController,
         child: SingleChildScrollView(
@@ -315,6 +359,7 @@ class _CustomReceiveDialogState extends State<CustomReceiveDialog> {
     final quantity = quantities[item.id]!;
 
     return Container(
+      key: _itemKeys[item.id],
       margin: const EdgeInsets.only(
         bottom: 8,
       ), // Reducido de 16 a 8 (50% menos)
@@ -389,7 +434,7 @@ class _CustomReceiveDialogState extends State<CustomReceiveDialog> {
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
-                    'Por recibir: ${item.pendingQuantity}',
+                    'Faltan: ${item.pendingQuantity}',
                     style: TextStyle(
                       color: ElegantLightTheme.primaryBlue,
                       fontSize: 12,
@@ -643,13 +688,16 @@ class _CustomReceiveDialogState extends State<CustomReceiveDialog> {
           q.missingQuantity > 0,
     );
 
+    final full = _fullScreen(context);
     return Container(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(full ? 12 : 24),
       decoration: BoxDecoration(
-        borderRadius: const BorderRadius.only(
-          bottomLeft: Radius.circular(20),
-          bottomRight: Radius.circular(20),
-        ),
+        borderRadius: full
+            ? BorderRadius.zero
+            : const BorderRadius.only(
+                bottomLeft: Radius.circular(20),
+                bottomRight: Radius.circular(20),
+              ),
         border: Border(
           top: BorderSide(
             color: ElegantLightTheme.textSecondary.withOpacity(0.1),
@@ -670,68 +718,77 @@ class _CustomReceiveDialogState extends State<CustomReceiveDialog> {
     );
   }
 
+  void _confirm() {
+    // Farmacia: lote y vencimiento obligatorios en los productos que
+    // manejan vencimiento.
+    if (widget.pharmacy != null) {
+      if (!_validatePharmacy()) return;
+      widget.onPharmacyHeader?.call(_pharmacyHeader!);
+    }
+    widget.onConfirm(quantities);
+    Navigator.of(context).pop();
+  }
+
   Widget _buildFooterButtons(bool isValid) {
+    final cancel = TextButton(
+      onPressed: () => Navigator.of(context).pop(),
+      child: Text(
+        'Cancelar',
+        style: TextStyle(
+          color: ElegantLightTheme.textSecondary,
+          fontSize: 16,
+        ),
+      ),
+    );
+    final full = _fullScreen(context);
+    final confirm = ElevatedButton(
+      onPressed: isValid ? _confirm : null,
+      style: ElevatedButton.styleFrom(
+        backgroundColor:
+            isValid
+                ? ElegantLightTheme.primaryBlue
+                : ElegantLightTheme.textSecondary,
+        foregroundColor: Colors.white,
+        padding: EdgeInsets.symmetric(horizontal: full ? 12 : 24, vertical: 12),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(Icons.check, size: 18),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              'Confirmar Recepción',
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    // Farmacia en celular (pantalla completa): los dos en la misma fila.
+    if (full) {
+      return Row(
+        children: [cancel, const SizedBox(width: 8), Expanded(child: confirm)],
+      );
+    }
     // Wrap: en un celular los dos botones no caben en una fila.
     return Align(
       alignment: Alignment.centerRight,
       child: Wrap(
-      alignment: WrapAlignment.end,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 16,
-      runSpacing: 8,
-      children: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(
-            'Cancelar',
-            style: TextStyle(
-              color: ElegantLightTheme.textSecondary,
-              fontSize: 16,
-            ),
-          ),
-        ),
-        ElevatedButton(
-          onPressed:
-              isValid
-                  ? () {
-                    // Farmacia: lote y vencimiento obligatorios en los
-                    // productos que manejan vencimiento.
-                    if (widget.pharmacy != null) {
-                      if (!_validatePharmacy()) return;
-                      widget.onPharmacyHeader?.call(_pharmacyHeader!);
-                    }
-                    widget.onConfirm(quantities);
-                    Navigator.of(context).pop();
-                  }
-                  : null,
-          style: ElevatedButton.styleFrom(
-            backgroundColor:
-                isValid
-                    ? ElegantLightTheme.primaryBlue
-                    : ElegantLightTheme.textSecondary,
-            foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.check, size: 18),
-              const SizedBox(width: 8),
-              Text(
-                'Confirmar Recepción',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
+        alignment: WrapAlignment.end,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 16,
+        runSpacing: 8,
+        children: [cancel, confirm],
       ),
     );
   }

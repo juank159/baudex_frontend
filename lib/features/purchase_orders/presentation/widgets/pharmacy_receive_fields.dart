@@ -39,12 +39,16 @@ class PharmacyReceiveHeader {
 }
 
 class _DateInputFormatter extends TextInputFormatter {
+  final bool allowMonthYear;
+  const _DateInputFormatter({this.allowMonthYear = false});
+
   @override
   TextEditingValue formatEditUpdate(
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    final text = formatTypedDate(newValue.text);
+    final text =
+        formatTypedDate(newValue.text, allowMonthYear: allowMonthYear);
     return TextEditingValue(
       text: text,
       selection: TextSelection.collapsed(offset: text.length),
@@ -67,7 +71,8 @@ InputDecoration _decoration({
       fillColor: Colors.white,
     );
 
-/// Fecha que se escribe (`DD/MM/AAAA`) o se elige en el calendario.
+/// Fecha que se escribe (`DD/MM/AAAA`) o se elige en el calendario. Con
+/// [allowMonthYear] también acepta `MM/AAAA` (último día de ese mes).
 class PharmacyDateField extends StatefulWidget {
   final String label;
   final DateTime? value;
@@ -75,6 +80,7 @@ class PharmacyDateField extends StatefulWidget {
   final String? errorText;
   final DateTime firstDate;
   final DateTime lastDate;
+  final bool allowMonthYear;
 
   const PharmacyDateField({
     super.key,
@@ -84,6 +90,7 @@ class PharmacyDateField extends StatefulWidget {
     required this.firstDate,
     required this.lastDate,
     this.errorText,
+    this.allowMonthYear = false,
   });
 
   @override
@@ -137,29 +144,48 @@ class _PharmacyDateFieldState extends State<PharmacyDateField> {
 
   @override
   Widget build(BuildContext context) {
+    final fromMonthYear = widget.allowMonthYear &&
+        widget.value != null &&
+        isMonthYearInput(_controller.text);
     return TextField(
       controller: _controller,
       keyboardType: TextInputType.number,
-      inputFormatters: [_DateInputFormatter()],
+      inputFormatters: [
+        _DateInputFormatter(allowMonthYear: widget.allowMonthYear),
+      ],
       style: const TextStyle(
         color: ElegantLightTheme.textPrimary,
         fontSize: 14,
       ),
       decoration: _decoration(
         label: widget.label,
-        hint: 'DD/MM/AAAA',
+        hint: widget.allowMonthYear ? 'DD/MM/AAAA o MM/AAAA' : 'DD/MM/AAAA',
         error: widget.errorText,
-        suffix: IconButton(
-          tooltip: 'Elegir en el calendario',
-          icon: const Icon(
-            Icons.calendar_month,
-            size: 20,
-            color: ElegantLightTheme.primaryBlue,
+        // Fuera del recorrido de Tab: del lote se pasa a la fecha y de la
+        // fecha al INVIMA, sin parar en el botón. Con el ratón sigue igual.
+        suffix: ExcludeFocus(
+          child: IconButton(
+            tooltip: 'Elegir en el calendario',
+            icon: const Icon(
+              Icons.calendar_month,
+              size: 20,
+              color: ElegantLightTheme.primaryBlue,
+            ),
+            onPressed: _pick,
           ),
-          onPressed: _pick,
         ),
+      ).copyWith(
+        // Se escribió solo mes y año: se dice qué día se tomó.
+        helperText: fromMonthYear
+            ? 'Vence el ${calendarDayLabel(widget.value!)} (fin de mes)'
+            : null,
+        helperMaxLines: 2,
       ),
-      onChanged: (text) => widget.onChanged(parseDayMonthYear(text)),
+      onChanged: (text) => widget.onChanged(
+        widget.allowMonthYear
+            ? parseExpiryDate(text)
+            : parseDayMonthYear(text),
+      ),
     );
   }
 }
@@ -260,6 +286,15 @@ class PharmacyReceiveHeaderCard extends StatelessWidget {
               },
             ),
           ),
+          const SizedBox(height: 8),
+          const Text(
+            '* Obligatorio en los productos que tienen fecha de vencimiento.',
+            key: ValueKey('pharmacy-required-note'),
+            style: TextStyle(
+              color: ElegantLightTheme.textSecondary,
+              fontSize: 12,
+            ),
+          ),
         ],
       ),
     );
@@ -322,6 +357,7 @@ class PharmacyLineFields extends StatelessWidget {
             value: expirationDate,
             firstDate: DateTime(today.year - 5),
             lastDate: DateTime(today.year + 15, 12, 31),
+            allowMonthYear: true,
             errorText: errors?.missingExpiration == true
                 ? 'Escribe la fecha de vencimiento'
                 : null,
