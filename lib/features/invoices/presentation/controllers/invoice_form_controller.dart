@@ -4,6 +4,11 @@ import 'dart:async';
 import 'package:baudex_desktop/app/core/utils/snackbar_policy.dart';
 import 'package:isar/isar.dart';
 import 'package:baudex_desktop/app/data/local/isar_database.dart';
+import 'package:baudex_desktop/app/core/errors/server_rejection.dart';
+import 'package:baudex_desktop/app/core/services/business_profile_service.dart';
+import 'package:baudex_desktop/features/inventory/data/models/isar/isar_inventory_batch.dart';
+import 'package:baudex_desktop/features/inventory/data/pharmacy_lots.dart';
+import 'package:baudex_desktop/features/inventory/domain/rules/batch_expiry_rules.dart';
 import 'package:baudex_desktop/app/data/local/local_first.dart';
 import 'package:baudex_desktop/app/data/local/sync_service.dart';
 import 'package:baudex_desktop/app/data/local/full_sync_service.dart';
@@ -1081,6 +1086,13 @@ class InvoiceFormController extends GetxController {
     double quantity = 1,
     ProductPresentation? presentation,
   }) {
+    // Solo farmacia: antes de agregar se revisa en la base del equipo que
+    // no se esté vendiendo un lote vencido. En cualquier otro negocio esta
+    // condición es falsa y la función sigue exactamente como siempre.
+    if (!_pharmacyCheckPassed && BusinessProfileService.isPharmacy) {
+      _addPharmacyChecked(product, quantity: quantity, presentation: presentation);
+      return;
+    }
     final instanceId = hashCode;
     if (presentation != null) {
     }
@@ -1227,6 +1239,155 @@ class InvoiceFormController extends GetxController {
     }
 
     _recalculateTotals();
+  }
+
+  // ==================== FARMACIA: NO VENDER VENCIDOS ====================
+
+  /// `true` solo mientras [_addPharmacyChecked] llama al cuerpo normal de
+  /// [addOrUpdateProductToInvoice] después de pasar la revisión.
+  bool _pharmacyCheckPassed = false;
+
+  /// Las revisiones van en fila, para que dos lecturas seguidas del lector
+  /// de códigos entren a la factura en el mismo orden en que se leyeron.
+  Future<void> _pharmacyQueue = Future<void>.value();
+
+  /// Lector de los lotes de un producto. Por defecto, la base del equipo
+  /// (por índice de producto): funciona sin internet.
+  Future<List<ExpiryLot<IsarInventoryBatch>>> Function(String productId)
+      pharmacyLotReader = (productId) =>
+          pharmacyLotsOf(IsarDatabase.instance.database, productId);
+
+  /// Existencias actuales de un producto en la base del equipo (para la
+  /// revisión antes de guardar). `null` si no está.
+  Future<double?> Function(String productId) pharmacyStockReader =
+      (productId) async => (await IsarDatabase.instance.database.isarProducts
+              .where()
+              .serverIdEqualTo(productId)
+              .findFirst())
+          ?.stock;
+
+  bool _isTemporaryProductId(String? id) =>
+      id == null ||
+      id.isEmpty ||
+      id.startsWith('temp_') ||
+      id.startsWith('unregistered_');
+
+  /// Unidades base de [productId] que ya están en la factura (cantidad ×
+  /// factor de la presentación), en todas sus líneas.
+  double _unitsInInvoice(String productId) => _invoiceItems
+      .where((item) => item.productId == productId)
+      .fold<double>(
+        0,
+        (sum, item) => sum + item.quantity * (item.presentationFactor ?? 1),
+      );
+
+  /// Revisa una venta de [requested] unidades de [productId]. Devuelve el
+  /// mensaje para el cajero si hay que bloquear, o `null` si se puede vender.
+  /// Si no se pueden leer los lotes, no bloquea (queda registrado).
+  Future<String?> _pharmacyBlockReason({
+    required String productId,
+    required String productName,
+    required double requested,
+    required double stock,
+  }) async {
+    try {
+      final lots = await pharmacyLotReader(productId);
+      final check = checkPharmacySale(
+        requested,
+        stock,
+        lots,
+        BusinessProfileService.today(),
+      );
+      return check.blocked ? pharmacyBlockMessage(productName, check) : null;
+    } catch (e) {
+      AppLogger.w('Farmacia: no se pudieron leer los lotes de $productId: $e');
+      return null;
+    }
+  }
+
+  /// Agrega el producto solo si la regla de farmacia lo permite. Devuelve
+  /// cuando ya se agregó o se rechazó (para las pruebas).
+  Future<void> _addPharmacyChecked(
+    Product product, {
+    double quantity = 1,
+    ProductPresentation? presentation,
+  }) {
+    final next = _pharmacyQueue.then((_) async {
+      final isTemporary = _isTemporaryProductId(product.id) ||
+          (product.metadata?['isTemporary'] == true);
+      if (!isTemporary) {
+        final reason = await _pharmacyBlockReason(
+          productId: product.id,
+          productName: product.name,
+          requested: _unitsInInvoice(product.id) +
+              quantity * (presentation?.factor ?? 1),
+          stock: product.stock,
+        );
+        if (isClosed) return;
+        if (reason != null) {
+          _showError('Producto vencido', reason);
+          AudioNotificationService.instance.announceOutOfStock();
+          return;
+        }
+      }
+      if (isClosed) return;
+      _pharmacyCheckPassed = true;
+      try {
+        addOrUpdateProductToInvoice(
+          product,
+          quantity: quantity,
+          presentation: presentation,
+        );
+      } finally {
+        _pharmacyCheckPassed = false;
+      }
+    });
+    _pharmacyQueue = next.catchError((_) {});
+    return next;
+  }
+
+  /// Espera a que terminen las revisiones de farmacia en curso.
+  @visibleForTesting
+  Future<void> get pharmacyChecksDone => _pharmacyQueue;
+
+  /// Segunda revisión, justo antes de guardar la venta: toda la factura
+  /// contra los lotes del equipo (la cantidad pudo cambiarse en la fila, o
+  /// un lote pudo vencer con la factura abierta). `true` = no guardar.
+  ///
+  /// Es obligatoria: si el negocio permite vender sin stock, el servidor no
+  /// rechaza esta venta; el bloqueo real es este.
+  Future<bool> _pharmacyBlocksSale() async {
+    await _pharmacyQueue;
+    final unitsByProduct = <String, double>{};
+    final names = <String, String>{};
+    for (final item in _invoiceItems) {
+      final id = item.productId;
+      if (_isTemporaryProductId(id)) continue;
+      unitsByProduct[id!] = (unitsByProduct[id] ?? 0) +
+          item.quantity * (item.presentationFactor ?? 1);
+      names.putIfAbsent(id, () => item.description);
+    }
+    for (final entry in unitsByProduct.entries) {
+      double? stock;
+      try {
+        stock = await pharmacyStockReader(entry.key);
+      } catch (_) {}
+      stock ??= _availableProducts
+          .firstWhereOrNull((p) => p.id == entry.key)
+          ?.stock;
+      if (stock == null) continue;
+      final reason = await _pharmacyBlockReason(
+        productId: entry.key,
+        productName: names[entry.key]!,
+        requested: entry.value,
+        stock: stock,
+      );
+      if (reason != null) {
+        _showError('Producto vencido', reason);
+        return true;
+      }
+    }
+    return false;
   }
 
   /// Vuelve a leer de la base local los productos indicados y actualiza la
@@ -2035,6 +2196,14 @@ class InvoiceFormController extends GetxController {
   }) async {
     if (!_validateForm()) return false;
 
+    // Solo farmacia: no se guarda una venta con unidades de un lote vencido.
+    if (!isEditMode &&
+        status != InvoiceStatus.draft &&
+        BusinessProfileService.isPharmacy &&
+        await _pharmacyBlocksSale()) {
+      return false;
+    }
+
     // CONSUMIDOR FINAL: venta rápida, nunca queda debiendo (ni a crédito,
     // ni parte pagada y el resto fiado, ni factura pendiente). Se revisa
     // aquí, antes de guardar nada, con o sin internet.
@@ -2615,8 +2784,17 @@ class InvoiceFormController extends GetxController {
         );
 
         if (!handled) {
-          // Solo mostrar error genérico si no fue un error de suscripción
-          _showError('Error al procesar venta', failure.message);
+          // Farmacia: el servidor rechazó la venta por un lote vencido
+          // (400). Se muestra su motivo tal cual, sin el prefijo técnico.
+          final pharmacyReason = BusinessProfileService.isPharmacy
+              ? reasonForUser(failure.message)
+              : '';
+          if (pharmacyReason.startsWith('No se puede vender')) {
+            _showError('Producto vencido', pharmacyReason);
+          } else {
+            // Solo mostrar error genérico si no fue un error de suscripción
+            _showError('Error al procesar venta', failure.message);
+          }
         }
         return null;
       },
@@ -2650,6 +2828,11 @@ class InvoiceFormController extends GetxController {
   /// puede cobrar así (ya se mostró el motivo).
   Future<Map<String, dynamic>?> buildBrebDraft() async {
     if (!_validateForm()) return null;
+
+    // Solo farmacia: tampoco se cobra por Bre-B una venta con vencidos.
+    if (BusinessProfileService.isPharmacy && await _pharmacyBlocksSale()) {
+      return null;
+    }
 
     final canCreate = await SubscriptionValidationService.canCreateInvoiceAsync();
     if (!canCreate) return null;

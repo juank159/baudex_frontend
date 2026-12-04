@@ -1,4 +1,6 @@
 // lib/features/inventory/data/repositories/inventory_offline_repository.dart
+import '../../../../app/core/services/business_profile_service.dart';
+import '../pharmacy_lots.dart';
 import 'package:baudex_desktop/app/data/local/enums/isar_enums.dart';
 import 'package:dartz/dartz.dart';
 import 'package:get/get.dart';
@@ -865,6 +867,25 @@ class InventoryOfflineRepository implements InventoryRepository {
     String productId,
     int quantity, {
     String? warehouseId,
+  }) =>
+      _fifoConsumption(
+        productId,
+        quantity,
+        warehouseId: warehouseId,
+        // Solo farmacia: se consume primero lo que vence antes y nunca un
+        // lote vencido. En cualquier otro negocio, el orden de siempre.
+        pharmacySale: BusinessProfileService.isPharmacy,
+      );
+
+  /// [pharmacySale]: orden de farmacia (vence primero → sale primero, sin
+  /// vencidos). Con `false`, por fecha de entrada, como siempre: es lo que
+  /// usan todos los negocios generales y, en farmacia, las salidas que no
+  /// son venta (una baja de vencidos debe poder consumir el lote vencido).
+  Future<Either<Failure, List<FifoConsumption>>> _fifoConsumption(
+    String productId,
+    int quantity, {
+    String? warehouseId,
+    required bool pharmacySale,
   }) async {
     try {
       // Obtener lotes activos ordenados por fecha de entrada (FIFO - más antiguo primero)
@@ -883,8 +904,13 @@ class InventoryOfflineRepository implements InventoryRepository {
       }
 
       // Ordenar por fecha de entrada (más antiguo primero para FIFO)
-      final batches = await query.findAll();
-      batches.sort((a, b) => a.entryDate.compareTo(b.entryDate));
+      var batches = await query.findAll();
+      if (pharmacySale) {
+        batches =
+            pharmacyConsumptionOrder(batches, BusinessProfileService.today());
+      } else {
+        batches.sort((a, b) => a.entryDate.compareTo(b.entryDate));
+      }
 
       // Calcular consumo FIFO
       final consumptions = <FifoConsumption>[];
@@ -936,10 +962,12 @@ class InventoryOfflineRepository implements InventoryRepository {
   ) async {
     try {
       // 1. Calcular qué lotes se van a consumir
-      final consumptionResult = await calculateFifoConsumption(
+      final consumptionResult = await _fifoConsumption(
         params.productId,
         params.quantity,
         warehouseId: params.warehouseId,
+        pharmacySale: BusinessProfileService.isPharmacy &&
+            params.reason == InventoryMovementReason.sale,
       );
 
       return consumptionResult.fold(

@@ -1,4 +1,6 @@
 // lib/features/invoices/data/repositories/invoice_repository_impl.dart
+import '../../../../app/core/services/business_profile_service.dart';
+import '../../../inventory/data/pharmacy_lots.dart';
 import 'dart:async';
 import 'package:dartz/dartz.dart';
 import 'package:get/get.dart';
@@ -1740,7 +1742,13 @@ class InvoiceRepositoryImpl
 
       int remaining = qty.toInt();
       final updatedBatches = <IsarInventoryBatch>[];
-      for (final batch in batches) {
+      // Solo farmacia: mismo orden que aplicó el servidor (vence primero →
+      // sale primero, sin tocar lotes vencidos). En cualquier otro negocio
+      // se recorre la lista por fecha de entrada, como siempre.
+      final ordered = BusinessProfileService.isPharmacy
+          ? pharmacyConsumptionOrder(batches, BusinessProfileService.today())
+          : batches;
+      for (final batch in ordered) {
         if (remaining <= 0) break;
         final canTake = batch.currentQuantity;
         if (canTake <= 0) continue;
