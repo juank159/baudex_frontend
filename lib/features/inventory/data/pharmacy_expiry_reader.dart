@@ -102,6 +102,7 @@ Future<List<PharmacyExpiryRow>> readPharmacyExpiryRows(
           supplierInvoiceDate:
               batch.supplierInvoiceDate ?? order?.supplierInvoiceDate,
           entryDate: batch.entryDate,
+          warehouseId: _blankToNull(batch.warehouseId),
         );
       }(),
   ];

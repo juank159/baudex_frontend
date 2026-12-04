@@ -12,6 +12,7 @@ import '../../domain/usecases/get_warehouses_usecase.dart';
 import '../../domain/entities/inventory_balance.dart';
 import '../../domain/entities/warehouse.dart';
 import '../../domain/inventory_adjust_permission.dart';
+import '../../domain/rules/pharmacy_expiry_rows.dart';
 import '../inventory_adjust_access.dart';
 import '../../../products/domain/entities/product.dart';
 import '../../../products/domain/usecases/search_products_usecase.dart';
@@ -251,7 +252,53 @@ class InventoryAdjustmentsController extends GetxController {
   void onInit() {
     super.onInit();
     _setupControllerListeners();
-    loadWarehouses();
+    final preselection = _preselectionFromArguments();
+    if (preselection == null) {
+      loadWarehouses();
+    } else {
+      loadWarehouses().then((_) => applyPreselection(preselection));
+    }
+  }
+
+  /// Farmacia, "Dar de baja" en Vencimientos: la pantalla abre con el
+  /// producto y la bodega del lote ya elegidos. Sin argumentos (todos los
+  /// demás accesos) no hace nada.
+  Map<String, String>? _preselectionFromArguments() {
+    try {
+      final args = Get.arguments;
+      if (args is! Map || args[kAdjustPreselectProductId] is! String) {
+        return null;
+      }
+      return {
+        for (final entry in args.entries)
+          if (entry.key is String && entry.value is String)
+            entry.key as String: entry.value as String,
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> applyPreselection(Map<String, String> preselection) async {
+    if (!isAllowedToAdjust) return;
+    final warehouseId = preselection[kAdjustPreselectWarehouseId];
+    if (warehouseId != null) {
+      final warehouse = warehouses.firstWhereOrNull((w) => w.id == warehouseId);
+      if (warehouse != null) setSelectedWarehouse(warehouse.id, warehouse.name);
+    }
+    final productId = preselection[kAdjustPreselectProductId];
+    for (final term in [
+      preselection[kAdjustPreselectProductSearch],
+      preselection[kAdjustPreselectProductName],
+    ]) {
+      if (term == null || term.trim().isEmpty) continue;
+      final found = await searchProducts(term);
+      final product = found.firstWhereOrNull((p) => p.id == productId);
+      if (product != null) {
+        await selectProduct(product);
+        return;
+      }
+    }
   }
 
   @override

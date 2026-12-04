@@ -34,6 +34,9 @@ class PharmacyExpiryRow {
   final DateTime? supplierInvoiceDate;
   final DateTime entryDate;
 
+  /// Bodega donde está el lote (para darlo de baja con un ajuste).
+  final String? warehouseId;
+
   const PharmacyExpiryRow({
     required this.batchId,
     required this.productId,
@@ -52,6 +55,7 @@ class PharmacyExpiryRow {
     this.supplierInvoiceNumber,
     this.supplierInvoiceDate,
     required this.entryDate,
+    this.warehouseId,
   });
 
   /// Lote que se le muestra a la persona: el del fabricante; si no se
@@ -63,6 +67,23 @@ class PharmacyExpiryRow {
 
   bool get hasStock => currentQuantity > 0;
 }
+
+/// Claves con que "Dar de baja" abre el Ajuste de Stock que ya existe, con
+/// el producto y la bodega del lote ya elegidos.
+const String kAdjustPreselectProductId = 'preselectProductId';
+const String kAdjustPreselectProductSearch = 'preselectProductSearch';
+const String kAdjustPreselectProductName = 'preselectProductName';
+const String kAdjustPreselectWarehouseId = 'preselectWarehouseId';
+
+Map<String, String> pharmacyWriteOffArguments(PharmacyExpiryRow row) => {
+      kAdjustPreselectProductId: row.productId,
+      // El buscador de productos encuentra por SKU o por nombre.
+      kAdjustPreselectProductSearch:
+          row.sku.trim().isNotEmpty ? row.sku : row.productName,
+      kAdjustPreselectProductName: row.productName,
+      if (row.warehouseId != null && row.warehouseId!.isNotEmpty)
+        kAdjustPreselectWarehouseId: row.warehouseId!,
+    };
 
 enum PharmacyExpiryFilter {
   /// Por vencer (cuarentena): vence hoy o dentro del plazo, con existencias.

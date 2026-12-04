@@ -12,6 +12,7 @@ import '../../../breb/presentation/widgets/breb_ui.dart';
 import '../../domain/rules/batch_expiry_rules.dart';
 import '../../domain/rules/pharmacy_expiry_rows.dart';
 import '../controllers/inventory_batches_controller.dart';
+import '../pharmacy_write_off.dart';
 
 String _quantity(double value) => value == value.roundToDouble()
     ? value.toInt().toString()
@@ -172,7 +173,15 @@ class _PharmacyExpiryAlertCardState extends State<PharmacyExpiryAlertCard> {
 class PharmacyExpiryView extends StatelessWidget {
   final InventoryBatchesController controller;
 
-  const PharmacyExpiryView({super.key, required this.controller});
+  /// "Dar de baja" de un lote vencido. Por defecto abre el Ajuste de Stock
+  /// que ya existe con el producto y la bodega elegidos.
+  final void Function(PharmacyExpiryRow row) onWriteOff;
+
+  const PharmacyExpiryView({
+    super.key,
+    required this.controller,
+    this.onWriteOff = openPharmacyWriteOff,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -210,8 +219,19 @@ class PharmacyExpiryView extends StatelessWidget {
           : ElegantLightTheme.warningGradient,
       title: 'Vencimientos',
       subtitle: 'Por vencer: lotes que vencen en $days días o menos. '
-          'Sale de este equipo, también sin internet.',
+          'Datos de este equipo; funciona sin internet.',
       children: [
+        // Un reloj mal puesto cambia qué se ve vencido: que se note.
+        Text(
+          'Calculado con la fecha de este equipo: '
+          '${calendarDayLabel(controller.pharmacyToday)}',
+          key: const ValueKey('pharmacy-today'),
+          style: const TextStyle(
+            color: ElegantLightTheme.textSecondary,
+            fontSize: 12,
+          ),
+        ),
+        const SizedBox(height: 12),
         Wrap(
           spacing: 10,
           runSpacing: 10,
@@ -299,8 +319,14 @@ class PharmacyExpiryView extends StatelessWidget {
         else ...[
           if (isExpired) ...[
             const BrebNotice.warning(
-              'Estos lotes ya no se pueden vender. Dales de baja con un '
-              'ajuste o una merma para que salgan del inventario.',
+              'Estos lotes ya no se pueden vender. Dalos de baja para que '
+              'salgan del inventario; lo hace el administrador.',
+            ),
+            const SizedBox(height: 10),
+          ] else ...[
+            const BrebNotice.info(
+              'Véndelos primero; la caja los ofrece de primeros. Si no '
+              'alcanzas, pregúntale al proveedor si te los recibe de vuelta.',
             ),
             const SizedBox(height: 10),
           ],
@@ -309,6 +335,7 @@ class PharmacyExpiryView extends StatelessWidget {
               row: row,
               today: controller.pharmacyToday,
               expired: isExpired,
+              onWriteOff: isExpired ? () => onWriteOff(row) : null,
             ),
         ],
       ],
@@ -392,11 +419,13 @@ class _ExpiryRowTile extends StatelessWidget {
   final PharmacyExpiryRow row;
   final DateTime today;
   final bool expired;
+  final VoidCallback? onWriteOff;
 
   const _ExpiryRowTile({
     required this.row,
     required this.today,
     required this.expired,
+    this.onWriteOff,
   });
 
   @override
@@ -411,6 +440,10 @@ class _ExpiryRowTile extends StatelessWidget {
           '${row.currentQuantity == 1 ? 'unidad' : 'unidades'}',
       if (row.supplierName != null) row.supplierName!,
     ].join(' · ');
+    final chip = BrebChip(
+      label: expiryDaysLabel(row.expirationDate, today),
+      color: color,
+    );
     return BrebRowTile(
       leading: BrebIconBadge(
         icon: expired ? Icons.dangerous_outlined : Icons.schedule,
@@ -422,10 +455,30 @@ class _ExpiryRowTile extends StatelessWidget {
       ),
       title: row.productName,
       subtitle: details,
-      trailing: BrebChip(
-        label: expiryDaysLabel(row.expirationDate, today),
-        color: color,
-      ),
+      trailing: onWriteOff == null
+          ? chip
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                chip,
+                const SizedBox(height: 6),
+                OutlinedButton.icon(
+                  key: ValueKey('pharmacy-write-off-${row.batchId}'),
+                  style: brebSecondaryButtonStyle(
+                    color: ElegantLightTheme.errorRed,
+                  ).copyWith(
+                    visualDensity: VisualDensity.compact,
+                    padding: const WidgetStatePropertyAll(
+                      EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    ),
+                  ),
+                  onPressed: onWriteOff,
+                  icon: const Icon(Icons.remove_circle_outline, size: 16),
+                  label: const Text('Dar de baja'),
+                ),
+              ],
+            ),
     );
   }
 }

@@ -202,7 +202,43 @@ void main() {
       )),
     )));
     await settle(tester);
+    // En celular ocupa toda la pantalla, con los dos botones en una fila.
+    expect(tester.getSize(find.byType(Dialog)).width, 400);
     await shot(tester, 'recepcion-4-farmacia-celular');
+    await tester.tap(find.text('Confirmar Recepción'));
+    await settle(tester);
+    await shot(tester, 'recepcion-4b-farmacia-celular-falta-lote');
+  });
+
+  testWidgets('recepción en farmacia: más de 3 productos sin lote',
+      (tester) async {
+    await size(tester, 1100, 900);
+    final many = [
+      for (var i = 1; i <= 6; i++)
+        PurchaseOrderFixtures.createPurchaseOrderItem(
+          id: 'm-$i',
+          productId: 'mp-$i',
+          productName: 'Medicamento de prueba $i x 10 tabletas',
+          quantity: 24,
+        ),
+    ];
+    await tester.pumpWidget(app(dialogHost(CustomReceiveDialog(
+      items: many,
+      pharmacy: PharmacyReceiveConfig(today: today, products: {
+        'mp-1': const PharmacyProductInfo(),
+        for (var i = 2; i <= 6; i++)
+          'mp-$i': const PharmacyProductInfo(tracksExpiry: true),
+      }),
+      onConfirm: (_) {},
+    ))));
+    await settle(tester);
+    await tester.tap(find.text('Confirmar Recepción'));
+    await settle(tester);
+    expect(
+        find.text('Falta el lote o la fecha de vencimiento en 5 productos. '
+            'Están marcados en rojo.'),
+        findsOneWidget);
+    await shot(tester, 'recepcion-6-farmacia-muchos-sin-lote');
   });
 
   // ---------- Vencimientos (cuarentena y vencidos) ----------
@@ -298,6 +334,33 @@ void main() {
         key: UniqueKey(), body: PharmacyExpiryView(controller: controller))));
     await settle(tester);
     await shot(tester, 'vencimientos-4-celular');
+    await tester.tap(find.byKey(const ValueKey('pharmacy-filter-expired')));
+    await settle(tester);
+    await shot(tester, 'vencimientos-4b-celular-vencidos');
+
+    // Cargando: todavía no hay filas.
+    await size(tester, 1180, 620);
+    controller = expiryController(const []);
+    controller.pharmacyToday = today;
+    controller.pharmacyLoading.value = true;
+    await tester.pumpWidget(app(Scaffold(
+        key: UniqueKey(), body: PharmacyExpiryView(controller: controller))));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Leyendo los lotes de este equipo…'), findsOneWidget);
+    await shot(tester, 'vencimientos-5-cargando');
+
+    // Error al leer la base del equipo.
+    controller = expiryController(const []);
+    controller.pharmacyRowsReader = (_) async => throw StateError('base');
+    await controller.loadPharmacyExpiry();
+    controller.pharmacyToday = today;
+    await tester.pumpWidget(app(Scaffold(
+        key: UniqueKey(), body: PharmacyExpiryView(controller: controller))));
+    await settle(tester);
+    expect(find.text('No se pudieron leer los lotes de este equipo.'),
+        findsOneWidget);
+    expect(find.text('Intentar de nuevo'), findsOneWidget);
+    await shot(tester, 'vencimientos-6-error');
     expect(service.profile, 'pharmacy');
   });
 
