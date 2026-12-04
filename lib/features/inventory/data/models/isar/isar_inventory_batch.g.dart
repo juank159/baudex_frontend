@@ -194,43 +194,53 @@ const IsarInventoryBatchSchema = CollectionSchema(
       name: r'supplierId',
       type: IsarType.string,
     ),
-    r'supplierLotNumber': PropertySchema(
+    r'supplierInvoiceDate': PropertySchema(
       id: 35,
+      name: r'supplierInvoiceDate',
+      type: IsarType.dateTime,
+    ),
+    r'supplierInvoiceNumber': PropertySchema(
+      id: 36,
+      name: r'supplierInvoiceNumber',
+      type: IsarType.string,
+    ),
+    r'supplierLotNumber': PropertySchema(
+      id: 37,
       name: r'supplierLotNumber',
       type: IsarType.string,
     ),
     r'supplierName': PropertySchema(
-      id: 36,
+      id: 38,
       name: r'supplierName',
       type: IsarType.string,
     ),
     r'totalCost': PropertySchema(
-      id: 37,
+      id: 39,
       name: r'totalCost',
       type: IsarType.double,
     ),
     r'unitCost': PropertySchema(
-      id: 38,
+      id: 40,
       name: r'unitCost',
       type: IsarType.double,
     ),
     r'updatedAt': PropertySchema(
-      id: 39,
+      id: 41,
       name: r'updatedAt',
       type: IsarType.dateTime,
     ),
     r'version': PropertySchema(
-      id: 40,
+      id: 42,
       name: r'version',
       type: IsarType.long,
     ),
     r'warehouseId': PropertySchema(
-      id: 41,
+      id: 43,
       name: r'warehouseId',
       type: IsarType.string,
     ),
     r'warehouseName': PropertySchema(
-      id: 42,
+      id: 44,
       name: r'warehouseName',
       type: IsarType.string,
     )
@@ -351,6 +361,12 @@ int _isarInventoryBatchEstimateSize(
     }
   }
   {
+    final value = object.supplierInvoiceNumber;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
+  {
     final value = object.supplierLotNumber;
     if (value != null) {
       bytesCount += 3 + value.length * 3;
@@ -418,14 +434,16 @@ void _isarInventoryBatchSerialize(
   writer.writeString(offsets[32], object.serverId);
   writer.writeString(offsets[33], object.status.name);
   writer.writeString(offsets[34], object.supplierId);
-  writer.writeString(offsets[35], object.supplierLotNumber);
-  writer.writeString(offsets[36], object.supplierName);
-  writer.writeDouble(offsets[37], object.totalCost);
-  writer.writeDouble(offsets[38], object.unitCost);
-  writer.writeDateTime(offsets[39], object.updatedAt);
-  writer.writeLong(offsets[40], object.version);
-  writer.writeString(offsets[41], object.warehouseId);
-  writer.writeString(offsets[42], object.warehouseName);
+  writer.writeDateTime(offsets[35], object.supplierInvoiceDate);
+  writer.writeString(offsets[36], object.supplierInvoiceNumber);
+  writer.writeString(offsets[37], object.supplierLotNumber);
+  writer.writeString(offsets[38], object.supplierName);
+  writer.writeDouble(offsets[39], object.totalCost);
+  writer.writeDouble(offsets[40], object.unitCost);
+  writer.writeDateTime(offsets[41], object.updatedAt);
+  writer.writeLong(offsets[42], object.version);
+  writer.writeString(offsets[43], object.warehouseId);
+  writer.writeString(offsets[44], object.warehouseName);
 }
 
 IsarInventoryBatch _isarInventoryBatchDeserialize(
@@ -463,14 +481,16 @@ IsarInventoryBatch _isarInventoryBatchDeserialize(
           reader.readStringOrNull(offsets[33])] ??
       IsarInventoryBatchStatus.active;
   object.supplierId = reader.readStringOrNull(offsets[34]);
-  object.supplierLotNumber = reader.readStringOrNull(offsets[35]);
-  object.supplierName = reader.readStringOrNull(offsets[36]);
-  object.totalCost = reader.readDouble(offsets[37]);
-  object.unitCost = reader.readDouble(offsets[38]);
-  object.updatedAt = reader.readDateTime(offsets[39]);
-  object.version = reader.readLong(offsets[40]);
-  object.warehouseId = reader.readStringOrNull(offsets[41]);
-  object.warehouseName = reader.readStringOrNull(offsets[42]);
+  object.supplierInvoiceDate = reader.readDateTimeOrNull(offsets[35]);
+  object.supplierInvoiceNumber = reader.readStringOrNull(offsets[36]);
+  object.supplierLotNumber = reader.readStringOrNull(offsets[37]);
+  object.supplierName = reader.readStringOrNull(offsets[38]);
+  object.totalCost = reader.readDouble(offsets[39]);
+  object.unitCost = reader.readDouble(offsets[40]);
+  object.updatedAt = reader.readDateTime(offsets[41]);
+  object.version = reader.readLong(offsets[42]);
+  object.warehouseId = reader.readStringOrNull(offsets[43]);
+  object.warehouseName = reader.readStringOrNull(offsets[44]);
   return object;
 }
 
@@ -554,20 +574,24 @@ P _isarInventoryBatchDeserializeProp<P>(
     case 34:
       return (reader.readStringOrNull(offset)) as P;
     case 35:
-      return (reader.readStringOrNull(offset)) as P;
+      return (reader.readDateTimeOrNull(offset)) as P;
     case 36:
       return (reader.readStringOrNull(offset)) as P;
     case 37:
-      return (reader.readDouble(offset)) as P;
-    case 38:
-      return (reader.readDouble(offset)) as P;
-    case 39:
-      return (reader.readDateTime(offset)) as P;
-    case 40:
-      return (reader.readLong(offset)) as P;
-    case 41:
       return (reader.readStringOrNull(offset)) as P;
+    case 38:
+      return (reader.readStringOrNull(offset)) as P;
+    case 39:
+      return (reader.readDouble(offset)) as P;
+    case 40:
+      return (reader.readDouble(offset)) as P;
+    case 41:
+      return (reader.readDateTime(offset)) as P;
     case 42:
+      return (reader.readLong(offset)) as P;
+    case 43:
+      return (reader.readStringOrNull(offset)) as P;
+    case 44:
       return (reader.readStringOrNull(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -3880,6 +3904,235 @@ extension IsarInventoryBatchQueryFilter
   }
 
   QueryBuilder<IsarInventoryBatch, IsarInventoryBatch, QAfterFilterCondition>
+      supplierInvoiceDateIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(const FilterCondition.isNull(
+        property: r'supplierInvoiceDate',
+      ));
+    });
+  }
+
+  QueryBuilder<IsarInventoryBatch, IsarInventoryBatch, QAfterFilterCondition>
+      supplierInvoiceDateIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(const FilterCondition.isNotNull(
+        property: r'supplierInvoiceDate',
+      ));
+    });
+  }
+
+  QueryBuilder<IsarInventoryBatch, IsarInventoryBatch, QAfterFilterCondition>
+      supplierInvoiceDateEqualTo(DateTime? value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'supplierInvoiceDate',
+        value: value,
+      ));
+    });
+  }
+
+  QueryBuilder<IsarInventoryBatch, IsarInventoryBatch, QAfterFilterCondition>
+      supplierInvoiceDateGreaterThan(
+    DateTime? value, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'supplierInvoiceDate',
+        value: value,
+      ));
+    });
+  }
+
+  QueryBuilder<IsarInventoryBatch, IsarInventoryBatch, QAfterFilterCondition>
+      supplierInvoiceDateLessThan(
+    DateTime? value, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'supplierInvoiceDate',
+        value: value,
+      ));
+    });
+  }
+
+  QueryBuilder<IsarInventoryBatch, IsarInventoryBatch, QAfterFilterCondition>
+      supplierInvoiceDateBetween(
+    DateTime? lower,
+    DateTime? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'supplierInvoiceDate',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+      ));
+    });
+  }
+
+  QueryBuilder<IsarInventoryBatch, IsarInventoryBatch, QAfterFilterCondition>
+      supplierInvoiceNumberIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(const FilterCondition.isNull(
+        property: r'supplierInvoiceNumber',
+      ));
+    });
+  }
+
+  QueryBuilder<IsarInventoryBatch, IsarInventoryBatch, QAfterFilterCondition>
+      supplierInvoiceNumberIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(const FilterCondition.isNotNull(
+        property: r'supplierInvoiceNumber',
+      ));
+    });
+  }
+
+  QueryBuilder<IsarInventoryBatch, IsarInventoryBatch, QAfterFilterCondition>
+      supplierInvoiceNumberEqualTo(
+    String? value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'supplierInvoiceNumber',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<IsarInventoryBatch, IsarInventoryBatch, QAfterFilterCondition>
+      supplierInvoiceNumberGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'supplierInvoiceNumber',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<IsarInventoryBatch, IsarInventoryBatch, QAfterFilterCondition>
+      supplierInvoiceNumberLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'supplierInvoiceNumber',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<IsarInventoryBatch, IsarInventoryBatch, QAfterFilterCondition>
+      supplierInvoiceNumberBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'supplierInvoiceNumber',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<IsarInventoryBatch, IsarInventoryBatch, QAfterFilterCondition>
+      supplierInvoiceNumberStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.startsWith(
+        property: r'supplierInvoiceNumber',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<IsarInventoryBatch, IsarInventoryBatch, QAfterFilterCondition>
+      supplierInvoiceNumberEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.endsWith(
+        property: r'supplierInvoiceNumber',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<IsarInventoryBatch, IsarInventoryBatch, QAfterFilterCondition>
+      supplierInvoiceNumberContains(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.contains(
+        property: r'supplierInvoiceNumber',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<IsarInventoryBatch, IsarInventoryBatch, QAfterFilterCondition>
+      supplierInvoiceNumberMatches(String pattern,
+          {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.matches(
+        property: r'supplierInvoiceNumber',
+        wildcard: pattern,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<IsarInventoryBatch, IsarInventoryBatch, QAfterFilterCondition>
+      supplierInvoiceNumberIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'supplierInvoiceNumber',
+        value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<IsarInventoryBatch, IsarInventoryBatch, QAfterFilterCondition>
+      supplierInvoiceNumberIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        property: r'supplierInvoiceNumber',
+        value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<IsarInventoryBatch, IsarInventoryBatch, QAfterFilterCondition>
       supplierLotNumberIsNull() {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(const FilterCondition.isNull(
@@ -5239,6 +5492,34 @@ extension IsarInventoryBatchQuerySortBy
   }
 
   QueryBuilder<IsarInventoryBatch, IsarInventoryBatch, QAfterSortBy>
+      sortBySupplierInvoiceDate() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'supplierInvoiceDate', Sort.asc);
+    });
+  }
+
+  QueryBuilder<IsarInventoryBatch, IsarInventoryBatch, QAfterSortBy>
+      sortBySupplierInvoiceDateDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'supplierInvoiceDate', Sort.desc);
+    });
+  }
+
+  QueryBuilder<IsarInventoryBatch, IsarInventoryBatch, QAfterSortBy>
+      sortBySupplierInvoiceNumber() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'supplierInvoiceNumber', Sort.asc);
+    });
+  }
+
+  QueryBuilder<IsarInventoryBatch, IsarInventoryBatch, QAfterSortBy>
+      sortBySupplierInvoiceNumberDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'supplierInvoiceNumber', Sort.desc);
+    });
+  }
+
+  QueryBuilder<IsarInventoryBatch, IsarInventoryBatch, QAfterSortBy>
       sortBySupplierLotNumber() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'supplierLotNumber', Sort.asc);
@@ -5858,6 +6139,34 @@ extension IsarInventoryBatchQuerySortThenBy
   }
 
   QueryBuilder<IsarInventoryBatch, IsarInventoryBatch, QAfterSortBy>
+      thenBySupplierInvoiceDate() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'supplierInvoiceDate', Sort.asc);
+    });
+  }
+
+  QueryBuilder<IsarInventoryBatch, IsarInventoryBatch, QAfterSortBy>
+      thenBySupplierInvoiceDateDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'supplierInvoiceDate', Sort.desc);
+    });
+  }
+
+  QueryBuilder<IsarInventoryBatch, IsarInventoryBatch, QAfterSortBy>
+      thenBySupplierInvoiceNumber() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'supplierInvoiceNumber', Sort.asc);
+    });
+  }
+
+  QueryBuilder<IsarInventoryBatch, IsarInventoryBatch, QAfterSortBy>
+      thenBySupplierInvoiceNumberDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'supplierInvoiceNumber', Sort.desc);
+    });
+  }
+
+  QueryBuilder<IsarInventoryBatch, IsarInventoryBatch, QAfterSortBy>
       thenBySupplierLotNumber() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'supplierLotNumber', Sort.asc);
@@ -6222,6 +6531,21 @@ extension IsarInventoryBatchQueryWhereDistinct
   }
 
   QueryBuilder<IsarInventoryBatch, IsarInventoryBatch, QDistinct>
+      distinctBySupplierInvoiceDate() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'supplierInvoiceDate');
+    });
+  }
+
+  QueryBuilder<IsarInventoryBatch, IsarInventoryBatch, QDistinct>
+      distinctBySupplierInvoiceNumber({bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'supplierInvoiceNumber',
+          caseSensitive: caseSensitive);
+    });
+  }
+
+  QueryBuilder<IsarInventoryBatch, IsarInventoryBatch, QDistinct>
       distinctBySupplierLotNumber({bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'supplierLotNumber',
@@ -6523,6 +6847,20 @@ extension IsarInventoryBatchQueryProperty
       supplierIdProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'supplierId');
+    });
+  }
+
+  QueryBuilder<IsarInventoryBatch, DateTime?, QQueryOperations>
+      supplierInvoiceDateProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'supplierInvoiceDate');
+    });
+  }
+
+  QueryBuilder<IsarInventoryBatch, String?, QQueryOperations>
+      supplierInvoiceNumberProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'supplierInvoiceNumber');
     });
   }
 

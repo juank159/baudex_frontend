@@ -95,8 +95,12 @@ Future<List<PharmacyExpiryRow>> readPharmacyExpiryRows(
               _blankToNull(order?.supplierName) ??
               (batchSupplier == 'Proveedor Principal' ? null : batchSupplier),
           supplierNit: _blankToNull(supplier?.documentNumber),
-          supplierInvoiceNumber: _blankToNull(order?.supplierInvoiceNumber),
-          supplierInvoiceDate: order?.supplierInvoiceDate,
+          // La factura es la DEL LOTE (una orden recibida en dos entregas
+          // tiene dos facturas); solo si el lote no la tiene, la de la orden.
+          supplierInvoiceNumber: _blankToNull(batch.supplierInvoiceNumber) ??
+              _blankToNull(order?.supplierInvoiceNumber),
+          supplierInvoiceDate:
+              batch.supplierInvoiceDate ?? order?.supplierInvoiceDate,
           entryDate: batch.entryDate,
         );
       }(),

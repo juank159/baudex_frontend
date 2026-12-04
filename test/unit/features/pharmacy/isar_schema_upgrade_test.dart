@@ -212,7 +212,7 @@ void main() {
     });
     var batch = await isar.collection<IsarInventoryBatch>().getByServerId('batch-7');
     expect(batch!.currentQty, 8.5);
-    expect(batch.currentQuantity, 9, reason: 'entero redondeado');
+    expect(batch.currentQuantity, 8, reason: 'entero truncado');
     await isar.close();
 
     // La 1.0.27 la abre y trabaja con los enteros.
@@ -220,7 +220,7 @@ void main() {
     final oldBatches = old.collection<v27.IsarInventoryBatch>();
     expect(await oldBatches.count(), 50);
     final oldBatch = await oldBatches.getByServerId('batch-7');
-    expect(oldBatch!.currentQuantity, 9);
+    expect(oldBatch!.currentQuantity, 8);
     expect(oldBatch.originalQuantity, 17);
     await old.writeTxn(() async {
       oldBatch.consume(4);
@@ -233,8 +233,8 @@ void main() {
     // De regreso a la versión nueva: vale lo que dejó la 1.0.27.
     isar = await openNew();
     batch = await isar.collection<IsarInventoryBatch>().getByServerId('batch-7');
-    expect(batch!.currentQuantity, 5);
-    expect(batch.currentQty, 5.0,
+    expect(batch!.currentQuantity, 4);
+    expect(batch.currentQty, 4.0,
         reason: 'el exacto viejo no puede ganarle al entero que cambió');
     // Isar 3, al abrir con el esquema anterior, BORRA las propiedades que
     // ese esquema no conoce: lote, INVIMA, exactos y perfil vuelven vacíos y

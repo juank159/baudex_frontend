@@ -46,7 +46,7 @@ class InventoryBatch extends Equatable {
   final DateTime updatedAt;
 
   /// Cantidades exactas (con decimales). Los enteros de arriba son el
-  /// redondeo, que usan las pantallas de siempre.
+  /// truncado (como en la 1.0.27), que usan las pantallas de siempre.
   final double? originalQuantityExact;
   final double? currentQuantityExact;
   final double? consumedQuantityExact;
@@ -54,6 +54,10 @@ class InventoryBatch extends Equatable {
   /// Farmacia: lote del fabricante y registro INVIMA.
   final String? supplierLotNumber;
   final String? sanitaryRegistry;
+
+  /// Factura del proveedor con que entró este lote.
+  final String? supplierInvoiceNumber;
+  final DateTime? supplierInvoiceDate;
 
   double get originalQty => originalQuantityExact ?? originalQuantity.toDouble();
   double get currentQty => currentQuantityExact ?? currentQuantity.toDouble();
@@ -87,6 +91,8 @@ class InventoryBatch extends Equatable {
     this.consumedQuantityExact,
     this.supplierLotNumber,
     this.sanitaryRegistry,
+    this.supplierInvoiceNumber,
+    this.supplierInvoiceDate,
   });
 
   @override
@@ -96,6 +102,8 @@ class InventoryBatch extends Equatable {
         consumedQuantityExact,
         supplierLotNumber,
         sanitaryRegistry,
+        supplierInvoiceNumber,
+        supplierInvoiceDate,
         id,
         productId,
         productName,
@@ -197,6 +205,8 @@ class InventoryBatch extends Equatable {
     double? consumedQuantityExact,
     String? supplierLotNumber,
     String? sanitaryRegistry,
+    String? supplierInvoiceNumber,
+    DateTime? supplierInvoiceDate,
   }) {
     return InventoryBatch(
       originalQuantityExact: originalQuantityExact ??
@@ -207,6 +217,9 @@ class InventoryBatch extends Equatable {
           (consumedQuantity != null ? null : this.consumedQuantityExact),
       supplierLotNumber: supplierLotNumber ?? this.supplierLotNumber,
       sanitaryRegistry: sanitaryRegistry ?? this.sanitaryRegistry,
+      supplierInvoiceNumber:
+          supplierInvoiceNumber ?? this.supplierInvoiceNumber,
+      supplierInvoiceDate: supplierInvoiceDate ?? this.supplierInvoiceDate,
       id: id ?? this.id,
       productId: productId ?? this.productId,
       productName: productName ?? this.productName,

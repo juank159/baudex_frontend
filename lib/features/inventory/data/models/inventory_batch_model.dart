@@ -26,6 +26,10 @@ class InventoryBatchModel {
   final DateTime updatedAt;
   final String? supplierLotNumber;
   final String? sanitaryRegistry;
+  // Factura del proveedor con que entró ESTE lote (una orden puede recibirse
+  // en varias entregas, cada una con su factura).
+  final String? supplierInvoiceNumber;
+  final DateTime? supplierInvoiceDate;
 
   const InventoryBatchModel({
     required this.id,
@@ -50,6 +54,8 @@ class InventoryBatchModel {
     required this.updatedAt,
     this.supplierLotNumber,
     this.sanitaryRegistry,
+    this.supplierInvoiceNumber,
+    this.supplierInvoiceDate,
   });
 
   factory InventoryBatchModel.fromJson(Map<String, dynamic> json) {
@@ -88,6 +94,8 @@ class InventoryBatchModel {
       updatedAt: DateTime.parse(json['updatedAt']),
       supplierLotNumber: json['supplierLotNumber'] as String?,
       sanitaryRegistry: json['sanitaryRegistry'] as String?,
+      supplierInvoiceNumber: json['supplierInvoiceNumber']?.toString(),
+      supplierInvoiceDate: parseCalendarDay(json['supplierInvoiceDate']),
     );
   }
 
@@ -123,17 +131,21 @@ class InventoryBatchModel {
       productName: productName ?? 'Producto Desconocido',
       productSku: productSku ?? 'N/A',
       batchNumber: batchNumber,
-      // Entero redondeado para las pantallas de siempre; el exacto va aparte.
-      originalQuantity: originalQuantity.round(),
-      currentQuantity: currentQuantity.round(),
-      consumedQuantity: (originalQuantity - currentQuantity).round(),
+      // El entero queda TRUNCADO, igual que en la 1.0.27 (2,5 → 2): las
+      // pantallas de siempre leen lo mismo que antes. El exacto va aparte.
+      originalQuantity: originalQuantity.truncate(),
+      currentQuantity: currentQuantity.truncate(),
+      consumedQuantity: originalQuantity.truncate() - currentQuantity.truncate(),
       originalQuantityExact: originalQuantity,
       currentQuantityExact: currentQuantity,
       consumedQuantityExact: originalQuantity - currentQuantity,
       supplierLotNumber: supplierLotNumber,
       sanitaryRegistry: sanitaryRegistry,
+      supplierInvoiceNumber: supplierInvoiceNumber,
+      supplierInvoiceDate: supplierInvoiceDate,
       unitCost: unitCost,
-      totalCost: currentQuantity * unitCost,
+      // Como en la 1.0.27: sobre el entero.
+      totalCost: currentQuantity.truncate() * unitCost,
       entryDate: entryDate,
       expiryDate: expiryDate,
       status: _mapStatus(status),
@@ -160,6 +172,8 @@ class InventoryBatchModel {
       currentQuantity: entity.currentQty,
       supplierLotNumber: entity.supplierLotNumber,
       sanitaryRegistry: entity.sanitaryRegistry,
+      supplierInvoiceNumber: entity.supplierInvoiceNumber,
+      supplierInvoiceDate: entity.supplierInvoiceDate,
       unitCost: entity.unitCost,
       entryDate: entity.entryDate,
       expiryDate: entity.expiryDate,

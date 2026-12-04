@@ -317,6 +317,31 @@ void main() {
           ['venc', 'hoy', 'd30', 'd90', 'agot', 'd91', 'sinf']);
     });
 
+    test('dos recepciones de la misma orden (FV-A y FV-B): cada lote sale con '
+        'su factura; el lote sin factura usa la de la orden', () async {
+      await isar.writeTxn(() => isar.isarInventoryBatchs.putAll([
+            batch('rec-a', productId: 'p-amo', lot: 'L-A')
+              ..supplierInvoiceNumber = 'FV-A'
+              ..supplierInvoiceDate = DateTime(2026, 11, 10),
+            batch('rec-b', productId: 'p-amo', lot: 'L-B')
+              ..supplierInvoiceNumber = 'FV-B'
+              ..supplierInvoiceDate = DateTime(2026, 11, 25),
+            // Solo número en el lote: la fecha no se mezcla con otra cosa
+            // que la de la orden.
+            batch('rec-c', productId: 'p-amo', lot: 'L-C')
+              ..supplierInvoiceNumber = '  ',
+          ]));
+      final rows = {
+        for (final row in await readPharmacyExpiryRows(isar))
+          row.batchId: pharmacyAuditCells(row, today, 90),
+      };
+      expect([rows['rec-a']![10], rows['rec-a']![11]], ['FV-A', '10/11/2026']);
+      expect([rows['rec-b']![10], rows['rec-b']![11]], ['FV-B', '25/11/2026']);
+      // Lote sin factura propia (servidor anterior): la de la orden.
+      expect([rows['rec-c']![10], rows['rec-c']![11]], ['FE-10234', '19/11/2026']);
+      expect([rows['venc']![10], rows['venc']![11]], ['FE-10234', '19/11/2026']);
+    });
+
     test('Excel: encabezados y una fila por lote, todo como texto', () async {
       final rows = await readPharmacyExpiryRows(isar);
       final excel = PharmacyAuditExportService.buildExcel(

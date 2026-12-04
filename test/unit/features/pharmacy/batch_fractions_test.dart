@@ -1,5 +1,6 @@
 // Cantidades con decimales en los lotes del equipo: lectura
-// `exacto ?? entero`, escritura doble (exacto + entero redondeado).
+// exacto si su truncado coincide con el entero, escritura doble (exacto +
+// entero TRUNCADO, como lo guardaba la 1.0.27).
 import 'package:baudex_desktop/features/inventory/data/models/inventory_batch_model.dart';
 import 'package:baudex_desktop/features/inventory/data/models/isar/isar_inventory_batch.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -51,11 +52,13 @@ void main() {
     expect(batch.consumedQtyExact, 10.25);
     expect(batch.currentQty, 2.5);
     expect(batch.originalQty, 12.75);
-    // El entero queda redondeado, para la versión anterior de la app.
-    expect(batch.currentQuantity, 3);
-    expect(batch.originalQuantity, 13);
+    // El entero queda truncado, igual que en la 1.0.27.
+    expect(batch.currentQuantity, 2);
+    expect(batch.originalQuantity, 12);
+    expect(batch.consumedQuantity, 10);
+    expect(batch.totalCost, 3000);
     expect(batch.toEntity().currentQty, 2.5);
-    expect(batch.toEntity().currentQuantity, 3);
+    expect(batch.toEntity().currentQuantity, 2);
   });
 
   test('lectura exacto ?? entero: un lote guardado por la 1.0.27 no tiene '
@@ -74,8 +77,8 @@ void main() {
     batch.consume(0.25);
     expect(batch.currentQtyExact, 9.75);
     expect(batch.consumedQtyExact, 0.25);
-    expect(batch.currentQuantity, 10);
-    expect(batch.consumedQuantity, 0);
+    expect(batch.currentQuantity, 9);
+    expect(batch.consumedQuantity, 1);
     expect(batch.status, IsarInventoryBatchStatus.active);
     batch.consume(9.75);
     expect(batch.currentQtyExact, 0);
@@ -102,7 +105,8 @@ void main() {
     batch.addQuantity(1.5);
     expect(batch.currentQtyExact, 1.5);
     expect(batch.consumedQtyExact, 8.5);
-    expect(batch.currentQuantity, 2);
+    expect(batch.currentQuantity, 1);
+    expect(batch.consumedQuantity, 9);
     expect(batch.status, IsarInventoryBatchStatus.active);
     batch.updateQuantity(3);
     expect(batch.currentQtyExact, 3.0);
@@ -110,18 +114,42 @@ void main() {
     expect(batch.consumedQuantity, 7);
   });
 
-  test('quien pide con el entero redondeado toma lo que hay (3 de 2,6)', () {
+  test('no se puede pedir más de lo que hay (3 de 2,6)', () {
     final batch = fromServer(serverBatch(original: '10.000', current: '2.600'));
-    expect(batch.currentQuantity, 3);
-    batch.consume(3);
-    expect(batch.currentQtyExact, 0);
-    expect(batch.status, IsarInventoryBatchStatus.depleted);
+    expect(batch.currentQuantity, 2);
+    expect(() => batch.consume(3), throwsException);
+    batch.consume(2);
+    expect(batch.currentQuantity, 0);
+    expect(batch.currentQtyExact, closeTo(0.6, 1e-9));
+  });
+
+  test('lectura: el exacto solo vale si su truncado coincide con el entero',
+      () {
+    final batch = fromServer(serverBatch(original: '10.000', current: '2.999'));
+    expect(batch.currentQuantity, 2);
+    expect(batch.currentQty, 2.999);
+    batch.currentQuantity = 3; // no coincide con trunc(2,999)
+    expect(batch.currentQty, 3.0);
   });
 
   test('si alguien cambió solo el entero, manda el entero', () {
     final batch = fromServer(serverBatch(original: '10.000', current: '8.500'));
     batch.currentQuantity = 5; // código anterior, o la 1.0.27
     expect(batch.currentQty, 5.0);
+  });
+
+  test('factura del proveedor del lote: llega de la descarga', () {
+    final batch = fromServer(serverBatch(extra: {
+      'supplierInvoiceNumber': 'FV-A',
+      'supplierInvoiceDate': '2026-11-28',
+    }));
+    expect(batch.supplierInvoiceNumber, 'FV-A');
+    expect(batch.supplierInvoiceDate, DateTime(2026, 11, 28));
+    expect(batch.toEntity().supplierInvoiceNumber, 'FV-A');
+    expect(batch.toEntity().supplierInvoiceDate, DateTime(2026, 11, 28));
+    final old = fromServer(serverBatch());
+    expect(old.supplierInvoiceNumber, isNull);
+    expect(old.supplierInvoiceDate, isNull);
   });
 
   test('vencimiento, lote del fabricante e INVIMA llegan de la descarga', () {
