@@ -1,4 +1,5 @@
 // lib/features/products/presentation/controllers/product_form_controller.dart
+import '../../../../app/core/services/business_profile_service.dart';
 import 'package:flutter/material.dart';
 import 'package:baudex_desktop/app/core/utils/snackbar_policy.dart';
 import 'package:get/get.dart';
@@ -88,6 +89,22 @@ class ProductFormController extends GetxController {
   final _selectedTaxCategory = TaxCategory.noGravado.obs;
   final _isTaxable = false.obs;
   final _hasRetention = false.obs;
+
+  // Farmacia (solo se muestran y se envían si el negocio es farmacia).
+  final tracksExpiry = false.obs;
+  final sanitaryRegistryController = TextEditingController();
+
+  /// `null` en cualquier negocio que no sea farmacia: el campo no viaja.
+  bool? get _pharmacyTracksExpiry =>
+      BusinessProfileService.isPharmacy ? tracksExpiry.value : null;
+
+  /// Registro INVIMA a enviar. En edición puede ir vacío (para borrarlo).
+  String? _pharmacySanitaryRegistry({required bool editing}) {
+    if (!BusinessProfileService.isPharmacy) return null;
+    final text = sanitaryRegistryController.text.trim();
+    if (text.isEmpty) return editing ? '' : null;
+    return text.length > 60 ? text.substring(0, 60) : text;
+  }
   final _selectedRetentionCategory = Rxn<RetentionCategory>();
   // ========== FIN FACTURACIÓN ELECTRÓNICA ==========
 
@@ -182,6 +199,9 @@ class ProductFormController extends GetxController {
       _disposeControllers();
     } catch (e) {
     }
+    try {
+      sanitaryRegistryController.dispose();
+    } catch (_) {}
 
     super.onClose();
   }
@@ -871,6 +891,8 @@ class ProductFormController extends GetxController {
                 ? AppFormatters.parseRate(retentionRateController.text) ?? 0
                 : null,
         hasRetention: _hasRetention.value,
+        hasExpirationTracking: _pharmacyTracksExpiry,
+        sanitaryRegistry: _pharmacySanitaryRegistry(editing: false),
       ),
     );
 
@@ -952,6 +974,8 @@ class ProductFormController extends GetxController {
                   ? AppFormatters.parseRate(retentionRateController.text) ?? 0
                   : null,
           hasRetention: _hasRetention.value,
+          hasExpirationTracking: _pharmacyTracksExpiry,
+          sanitaryRegistry: _pharmacySanitaryRegistry(editing: true),
         ),
       );
 
@@ -1152,6 +1176,8 @@ class ProductFormController extends GetxController {
         ? AppFormatters.formatStock(product.retentionRate)
         : '0';
     _hasRetention.value = product.hasRetention;
+    tracksExpiry.value = product.hasExpirationTracking == true;
+    sanitaryRegistryController.text = product.sanitaryRegistry ?? '';
 
     if (product.hasRetention && product.retentionCategory != null) {
     }
@@ -1378,6 +1404,8 @@ class ProductFormController extends GetxController {
     _isTaxable.value = false;
     _hasRetention.value = false;
     _selectedRetentionCategory.value = null;
+    tracksExpiry.value = false;
+    sanitaryRegistryController.clear();
   }
 
   /// Flag para controlar disposal múltiple

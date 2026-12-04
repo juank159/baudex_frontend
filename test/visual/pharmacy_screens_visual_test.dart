@@ -10,6 +10,7 @@ import 'package:baudex_desktop/features/inventory/domain/rules/pharmacy_expiry_r
 import 'package:baudex_desktop/features/inventory/domain/usecases/get_inventory_batches_usecase.dart';
 import 'package:baudex_desktop/features/inventory/presentation/controllers/inventory_batches_controller.dart';
 import 'package:baudex_desktop/features/inventory/presentation/widgets/pharmacy_expiry_widgets.dart';
+import 'package:baudex_desktop/features/products/presentation/widgets/pharmacy_product_fields.dart';
 import 'package:baudex_desktop/features/purchase_orders/domain/services/pharmacy_receipt_rules.dart';
 import 'package:baudex_desktop/features/purchase_orders/presentation/widgets/custom_receive_dialog.dart';
 import 'package:baudex_desktop/features/purchase_orders/presentation/widgets/pharmacy_receive_fields.dart';
@@ -346,6 +347,37 @@ void main() {
     await settle(tester);
     expect(find.text('Vencimientos'), findsNothing);
     expect(find.byKey(const ValueKey('pharmacy-expiry-alert')), findsNothing);
+  });
+
+  testWidgets('producto: campos de farmacia (y nada en un negocio general)',
+      (tester) async {
+    await size(tester, 720, 360);
+    useBusinessProfile('pharmacy');
+    final tracks = true.obs;
+    final registry = TextEditingController(text: 'INVIMA 2019M-0012345');
+    Widget host() => Scaffold(
+          backgroundColor: Colors.white,
+          body: Padding(
+            padding: const EdgeInsets.all(24),
+            child: PharmacyProductFields(
+              tracksExpiry: tracks,
+              sanitaryRegistryController: registry,
+            ),
+          ),
+        );
+    await tester.pumpWidget(app(host()));
+    await settle(tester);
+    expect(find.text('Registro INVIMA'), findsOneWidget);
+    await shot(tester, 'producto-campos-farmacia');
+    await tester.tap(find.byKey(const ValueKey('product-tracks-expiry')));
+    await settle(tester);
+    expect(tracks.value, isFalse);
+
+    useBusinessProfile('general');
+    await tester.pumpWidget(app(KeyedSubtree(key: UniqueKey(), child: host())));
+    await settle(tester);
+    expect(find.text('Registro INVIMA'), findsNothing);
+    expect(find.text('Farmacia'), findsNothing);
   });
 
   testWidgets('recepción en un negocio general: el diálogo de siempre',

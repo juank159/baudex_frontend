@@ -41,6 +41,8 @@ class UpdateProductUseCase implements UseCase<Product, UpdateProductParams> {
       retentionCategory: params.retentionCategory,
       retentionRate: params.retentionRate,
       hasRetention: params.hasRetention,
+      hasExpirationTracking: params.hasExpirationTracking,
+      sanitaryRegistry: params.sanitaryRegistry,
     );
   }
 }
@@ -73,6 +75,10 @@ class UpdateProductParams extends Equatable {
   final RetentionCategory? retentionCategory;
   final double? retentionRate;
   final bool? hasRetention;
+
+  // Farmacia (solo se envían si el negocio es farmacia).
+  final bool? hasExpirationTracking;
+  final String? sanitaryRegistry;
   // ========== FIN CAMPOS FACTURACIÓN ELECTRÓNICA ==========
 
   const UpdateProductParams({
@@ -102,6 +108,8 @@ class UpdateProductParams extends Equatable {
     this.retentionCategory,
     this.retentionRate,
     this.hasRetention,
+    this.hasExpirationTracking,
+    this.sanitaryRegistry,
   });
 
   @override
@@ -130,5 +138,7 @@ class UpdateProductParams extends Equatable {
     retentionCategory,
     retentionRate,
     hasRetention,
+    hasExpirationTracking,
+    sanitaryRegistry,
   ];
 }

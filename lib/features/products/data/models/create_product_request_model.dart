@@ -1,4 +1,5 @@
 // lib/features/products/data/models/create_product_request_model.dart
+import '../../../../app/core/services/business_profile_service.dart';
 import '../../domain/entities/product.dart';
 import '../../domain/entities/tax_enums.dart';
 import '../../domain/repositories/product_repository.dart';
@@ -30,6 +31,10 @@ class CreateProductRequestModel {
   final double? retentionRate;
   final bool? hasRetention;
 
+  // Farmacia (solo se envían si el negocio es farmacia).
+  final bool? hasExpirationTracking;
+  final String? sanitaryRegistry;
+
   const CreateProductRequestModel({
     required this.name,
     this.description,
@@ -56,6 +61,8 @@ class CreateProductRequestModel {
     this.retentionCategory,
     this.retentionRate,
     this.hasRetention,
+    this.hasExpirationTracking,
+    this.sanitaryRegistry,
   });
 
   factory CreateProductRequestModel.fromParams({
@@ -84,6 +91,8 @@ class CreateProductRequestModel {
     RetentionCategory? retentionCategory,
     double? retentionRate,
     bool? hasRetention,
+    bool? hasExpirationTracking,
+    String? sanitaryRegistry,
   }) {
     return CreateProductRequestModel(
       name: name,
@@ -114,6 +123,8 @@ class CreateProductRequestModel {
       retentionCategory: retentionCategory?.value,
       retentionRate: retentionRate,
       hasRetention: hasRetention,
+      hasExpirationTracking: hasExpirationTracking,
+      sanitaryRegistry: sanitaryRegistry,
     );
   }
 
@@ -149,6 +160,15 @@ class CreateProductRequestModel {
       json['retentionCategory'] = retentionCategory;
     if (retentionRate != null) json['retentionRate'] = retentionRate;
     if (hasRetention != null) json['hasRetention'] = hasRetention;
+    // Farmacia: único punto de salida; se quitan si el perfil está apagado.
+    if (BusinessProfileService.isPharmacy) {
+      if (hasExpirationTracking != null) {
+        json['hasExpirationTracking'] = hasExpirationTracking;
+      }
+      if (sanitaryRegistry != null) {
+        json['sanitaryRegistry'] = sanitaryRegistry;
+      }
+    }
 
     return json;
   }

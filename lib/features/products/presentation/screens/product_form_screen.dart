@@ -1,4 +1,5 @@
 // lib/features/products/presentation/screens/product_form_screen.dart
+import '../widgets/pharmacy_product_fields.dart';
 import 'package:baudex_desktop/features/products/presentation/widgets/category_selector_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -1759,6 +1760,13 @@ class ProductFormScreen extends GetView<ProductFormController> {
               ],
             );
           },
+        ),
+
+        // Farmacia: registro INVIMA y manejo de vencimiento. En cualquier
+        // otro negocio no se muestra nada.
+        PharmacyProductFields(
+          tracksExpiry: controller.tracksExpiry,
+          sanitaryRegistryController: controller.sanitaryRegistryController,
         ),
       ],
     );

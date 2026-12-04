@@ -533,6 +533,8 @@ class ProductOfflineRepository implements ProductRepository {
     RetentionCategory? retentionCategory,
     double? retentionRate,
     bool? hasRetention,
+    bool? hasExpirationTracking,
+    String? sanitaryRegistry,
   }) async {
     try {
       final now = DateTime.now();
@@ -568,6 +570,8 @@ class ProductOfflineRepository implements ProductRepository {
         stock: stock ?? 0,
         minStock: minStock ?? 0,
         unit: unit,
+        hasExpirationTracking: hasExpirationTracking,
+        sanitaryRegistry: sanitaryRegistry,
         weight: weight,
         length: length,
         width: width,
@@ -643,6 +647,8 @@ class ProductOfflineRepository implements ProductRepository {
     RetentionCategory? retentionCategory,
     double? retentionRate,
     bool? hasRetention,
+    bool? hasExpirationTracking,
+    String? sanitaryRegistry,
   }) async {
     try {
       final isarProduct = await _isar.isarProducts
@@ -664,6 +670,12 @@ class ProductOfflineRepository implements ProductRepository {
       if (stock != null) isarProduct.stock = stock;
       if (minStock != null) isarProduct.minStock = minStock;
       if (unit != null) isarProduct.unit = unit;
+      if (hasExpirationTracking != null) {
+        isarProduct.hasExpirationTracking = hasExpirationTracking;
+      }
+      if (sanitaryRegistry != null) {
+        isarProduct.sanitaryRegistry = sanitaryRegistry;
+      }
       if (weight != null) isarProduct.weight = weight;
       if (length != null) isarProduct.length = length;
       if (width != null) isarProduct.width = width;

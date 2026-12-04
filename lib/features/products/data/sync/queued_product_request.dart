@@ -81,6 +81,12 @@ CreateProductRequestModel createProductRequestFromQueue(
     retentionCategory: queuedRetentionCategoryValue(data['retentionCategory']),
     retentionRate: _toDouble(data['retentionRate']),
     hasRetention: data['hasRetention'] as bool?,
+    hasExpirationTracking: data['hasExpirationTracking'] is bool
+        ? data['hasExpirationTracking'] as bool
+        : null,
+    sanitaryRegistry: data['sanitaryRegistry'] is String
+        ? data['sanitaryRegistry'] as String
+        : null,
   );
 }
 
@@ -134,6 +140,12 @@ UpdateProductRequestModel updateProductRequestFromQueue(
     retentionCategory: queuedRetentionCategoryValue(data['retentionCategory']),
     retentionRate: _toDouble(data['retentionRate']),
     hasRetention: data['hasRetention'] as bool?,
+    hasExpirationTracking: data['hasExpirationTracking'] is bool
+        ? data['hasExpirationTracking'] as bool
+        : null,
+    sanitaryRegistry: data['sanitaryRegistry'] is String
+        ? data['sanitaryRegistry'] as String
+        : null,
   );
 }
 
@@ -217,6 +229,14 @@ Map<String, dynamic> productCreateDataFromLocal(
       'retentionRate': product.retentionRate,
       'hasRetention': product.hasRetention,
     },
+    // Farmacia (solo viajan si el perfil está encendido; lo decide el request).
+    if ((product.hasExpirationTracking ?? payload['hasExpirationTracking']) !=
+        null)
+      'hasExpirationTracking':
+          product.hasExpirationTracking ?? payload['hasExpirationTracking'],
+    if ((product.sanitaryRegistry ?? payload['sanitaryRegistry']) != null)
+      'sanitaryRegistry':
+          product.sanitaryRegistry ?? payload['sanitaryRegistry'],
   };
 }
 

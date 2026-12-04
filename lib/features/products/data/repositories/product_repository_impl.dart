@@ -1,4 +1,5 @@
 // lib/features/products/data/repositories/product_repository_impl.dart
+import '../../../../app/core/services/business_profile_service.dart';
 import 'dart:convert';
 import 'package:dartz/dartz.dart';
 import 'package:get/get.dart';
@@ -724,6 +725,8 @@ class ProductRepositoryImpl implements ProductRepository {
     RetentionCategory? retentionCategory,
     double? retentionRate,
     bool? hasRetention,
+    bool? hasExpirationTracking,
+    String? sanitaryRegistry,
   }) async {
     if (await networkInfo.isConnected) {
       try {
@@ -754,6 +757,8 @@ class ProductRepositoryImpl implements ProductRepository {
           retentionCategory: retentionCategory,
           retentionRate: retentionRate,
           hasRetention: hasRetention,
+          hasExpirationTracking: hasExpirationTracking,
+          sanitaryRegistry: sanitaryRegistry,
         );
 
         // Crear producto en el servidor
@@ -808,6 +813,8 @@ class ProductRepositoryImpl implements ProductRepository {
           retentionCategory: retentionCategory,
           retentionRate: retentionRate,
           hasRetention: hasRetention,
+          hasExpirationTracking: hasExpirationTracking,
+          sanitaryRegistry: sanitaryRegistry,
         );
       } on ConnectionException catch (e) {
         AppLogger.w(' ConnectionException al crear producto: ${e.message} - Creando offline...');
@@ -836,6 +843,8 @@ class ProductRepositoryImpl implements ProductRepository {
           retentionCategory: retentionCategory,
           retentionRate: retentionRate,
           hasRetention: hasRetention,
+          hasExpirationTracking: hasExpirationTracking,
+          sanitaryRegistry: sanitaryRegistry,
         );
       } catch (e, stackTrace) {
         AppLogger.e(' Error inesperado al crear producto: $e');
@@ -866,6 +875,8 @@ class ProductRepositoryImpl implements ProductRepository {
           retentionCategory: retentionCategory,
           retentionRate: retentionRate,
           hasRetention: hasRetention,
+          hasExpirationTracking: hasExpirationTracking,
+          sanitaryRegistry: sanitaryRegistry,
         );
       }
     } else {
@@ -895,6 +906,8 @@ class ProductRepositoryImpl implements ProductRepository {
         retentionCategory: retentionCategory,
         retentionRate: retentionRate,
         hasRetention: hasRetention,
+        hasExpirationTracking: hasExpirationTracking,
+        sanitaryRegistry: sanitaryRegistry,
       );
     }
   }
@@ -924,6 +937,8 @@ class ProductRepositoryImpl implements ProductRepository {
     RetentionCategory? retentionCategory,
     double? retentionRate,
     bool? hasRetention,
+    bool? hasExpirationTracking,
+    String? sanitaryRegistry,
   }) async {
       AppLogger.d(' ProductRepository: Creating product offline: $name');
       try {
@@ -975,6 +990,8 @@ class ProductRepositoryImpl implements ProductRepository {
           retentionCategory: retentionCategory,
           retentionRate: retentionRate,
           hasRetention: hasRetention ?? false,
+          hasExpirationTracking: hasExpirationTracking,
+          sanitaryRegistry: sanitaryRegistry,
         );
 
         // Cache el producto localmente
@@ -1021,6 +1038,12 @@ class ProductRepositoryImpl implements ProductRepository {
               'retentionCategory': retentionCategory?.value,
               'retentionRate': retentionRate,
               'hasRetention': hasRetention,
+              // Farmacia: solo entran a la cola si el perfil está encendido.
+              if (BusinessProfileService.isPharmacy &&
+                  hasExpirationTracking != null)
+                'hasExpirationTracking': hasExpirationTracking,
+              if (BusinessProfileService.isPharmacy && sanitaryRegistry != null)
+                'sanitaryRegistry': sanitaryRegistry,
             },
             priority: 1, // Alta prioridad para creación
           );
@@ -1065,6 +1088,8 @@ class ProductRepositoryImpl implements ProductRepository {
     RetentionCategory? retentionCategory,
     double? retentionRate,
     bool? hasRetention,
+    bool? hasExpirationTracking,
+    String? sanitaryRegistry,
   }) async {
     // ✅ IMPORTANTE: Si es producto offline, actualizar solo en local, NO enviar al servidor
     if (id.startsWith('product_offline_')) {
@@ -1095,6 +1120,8 @@ class ProductRepositoryImpl implements ProductRepository {
         retentionCategory: retentionCategory,
         retentionRate: retentionRate,
         hasRetention: hasRetention,
+        hasExpirationTracking: hasExpirationTracking,
+        sanitaryRegistry: sanitaryRegistry,
       );
     }
 
@@ -1159,6 +1186,8 @@ class ProductRepositoryImpl implements ProductRepository {
           retentionCategory: retentionCategory,
           retentionRate: retentionRate,
           hasRetention: hasRetention,
+          hasExpirationTracking: hasExpirationTracking,
+          sanitaryRegistry: sanitaryRegistry,
         );
 
         // Validar que hay cambios para actualizar
@@ -1206,6 +1235,8 @@ class ProductRepositoryImpl implements ProductRepository {
           retentionCategory: retentionCategory,
           retentionRate: retentionRate,
           hasRetention: hasRetention,
+          hasExpirationTracking: hasExpirationTracking,
+          sanitaryRegistry: sanitaryRegistry,
         );
       } on ConnectionException catch (e) {
         AppLogger.w(' ConnectionException al actualizar producto: ${e.message} - Actualizando offline...');
@@ -1235,6 +1266,8 @@ class ProductRepositoryImpl implements ProductRepository {
           retentionCategory: retentionCategory,
           retentionRate: retentionRate,
           hasRetention: hasRetention,
+          hasExpirationTracking: hasExpirationTracking,
+          sanitaryRegistry: sanitaryRegistry,
         );
       } catch (e, stackTrace) {
         AppLogger.e(' Error inesperado al actualizar producto: $e');
@@ -1266,6 +1299,8 @@ class ProductRepositoryImpl implements ProductRepository {
           retentionCategory: retentionCategory,
           retentionRate: retentionRate,
           hasRetention: hasRetention,
+          hasExpirationTracking: hasExpirationTracking,
+          sanitaryRegistry: sanitaryRegistry,
         );
       }
     } else {
@@ -1296,6 +1331,8 @@ class ProductRepositoryImpl implements ProductRepository {
         retentionCategory: retentionCategory,
         retentionRate: retentionRate,
         hasRetention: hasRetention,
+        hasExpirationTracking: hasExpirationTracking,
+        sanitaryRegistry: sanitaryRegistry,
       );
     }
   }
@@ -1326,6 +1363,8 @@ class ProductRepositoryImpl implements ProductRepository {
     RetentionCategory? retentionCategory,
     double? retentionRate,
     bool? hasRetention,
+    bool? hasExpirationTracking,
+    String? sanitaryRegistry,
   }) async {
       AppLogger.d(' ProductRepository: Updating product offline: $id');
 
@@ -1359,6 +1398,12 @@ class ProductRepositoryImpl implements ProductRepository {
           if (stock != null) isarProduct.stock = stock;
           if (minStock != null) isarProduct.minStock = minStock;
           if (unit != null) isarProduct.unit = unit;
+          if (hasExpirationTracking != null) {
+            isarProduct.hasExpirationTracking = hasExpirationTracking;
+          }
+          if (sanitaryRegistry != null) {
+            isarProduct.sanitaryRegistry = sanitaryRegistry;
+          }
           if (weight != null) isarProduct.weight = weight;
           if (length != null) isarProduct.length = length;
           if (width != null) isarProduct.width = width;
@@ -1489,6 +1534,12 @@ class ProductRepositoryImpl implements ProductRepository {
           if (stock != null) isarProduct.stock = stock;
           if (minStock != null) isarProduct.minStock = minStock;
           if (unit != null) isarProduct.unit = unit;
+          if (hasExpirationTracking != null) {
+            isarProduct.hasExpirationTracking = hasExpirationTracking;
+          }
+          if (sanitaryRegistry != null) {
+            isarProduct.sanitaryRegistry = sanitaryRegistry;
+          }
           if (weight != null) isarProduct.weight = weight;
           if (length != null) isarProduct.length = length;
           if (width != null) isarProduct.width = width;
@@ -1561,6 +1612,9 @@ class ProductRepositoryImpl implements ProductRepository {
             stock: stock ?? cachedProduct.stock,
             minStock: minStock ?? cachedProduct.minStock,
             unit: unit ?? cachedProduct.unit,
+            hasExpirationTracking:
+                hasExpirationTracking ?? cachedProduct.hasExpirationTracking,
+            sanitaryRegistry: sanitaryRegistry ?? cachedProduct.sanitaryRegistry,
             weight: weight ?? cachedProduct.weight,
             length: length ?? cachedProduct.length,
             width: width ?? cachedProduct.width,
@@ -1652,6 +1706,12 @@ class ProductRepositoryImpl implements ProductRepository {
                 'retentionCategory': retentionCategory?.value,
                 'retentionRate': retentionRate,
                 'hasRetention': hasRetention,
+                // Farmacia: solo entran a la cola si el perfil está encendido.
+                if (BusinessProfileService.isPharmacy &&
+                    hasExpirationTracking != null)
+                  'hasExpirationTracking': hasExpirationTracking,
+                if (BusinessProfileService.isPharmacy && sanitaryRegistry != null)
+                  'sanitaryRegistry': sanitaryRegistry,
               },
               priority: 1,
             );

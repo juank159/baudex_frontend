@@ -1,3 +1,4 @@
+import '../../../../app/core/services/business_profile_service.dart';
 import '../../domain/entities/product.dart';
 import '../../domain/entities/tax_enums.dart';
 
@@ -79,6 +80,10 @@ class UpdateProductRequestModel {
   final double? retentionRate;
   final bool? hasRetention;
 
+  // Farmacia (solo se envían si el negocio es farmacia).
+  final bool? hasExpirationTracking;
+  final String? sanitaryRegistry;
+
   const UpdateProductRequestModel({
     this.name,
     this.description,
@@ -105,6 +110,8 @@ class UpdateProductRequestModel {
     this.retentionCategory,
     this.retentionRate,
     this.hasRetention,
+    this.hasExpirationTracking,
+    this.sanitaryRegistry,
   });
 
   factory UpdateProductRequestModel.fromParams({
@@ -133,6 +140,8 @@ class UpdateProductRequestModel {
     RetentionCategory? retentionCategory,
     double? retentionRate,
     bool? hasRetention,
+    bool? hasExpirationTracking,
+    String? sanitaryRegistry,
   }) {
 
     if (prices != null && prices.isNotEmpty) {
@@ -167,6 +176,8 @@ class UpdateProductRequestModel {
       retentionCategory: retentionCategory?.value,
       retentionRate: retentionRate,
       hasRetention: hasRetention,
+      hasExpirationTracking: hasExpirationTracking,
+      sanitaryRegistry: sanitaryRegistry,
     );
   }
 
@@ -199,6 +210,15 @@ class UpdateProductRequestModel {
       json['retentionCategory'] = retentionCategory;
     if (retentionRate != null) json['retentionRate'] = retentionRate;
     if (hasRetention != null) json['hasRetention'] = hasRetention;
+    // Farmacia: único punto de salida; se quitan si el perfil está apagado.
+    if (BusinessProfileService.isPharmacy) {
+      if (hasExpirationTracking != null) {
+        json['hasExpirationTracking'] = hasExpirationTracking;
+      }
+      if (sanitaryRegistry != null) {
+        json['sanitaryRegistry'] = sanitaryRegistry;
+      }
+    }
 
     // ✅ MEJORADO: Incluir precios con debug detallado
     if (prices != null && prices!.isNotEmpty) {
@@ -255,7 +275,9 @@ class UpdateProductRequestModel {
         taxDescription != null ||
         retentionCategory != null ||
         retentionRate != null ||
-        hasRetention != null;
+        hasRetention != null ||
+        (BusinessProfileService.isPharmacy &&
+            (hasExpirationTracking != null || sanitaryRegistry != null));
 
     if (prices != null && prices!.isNotEmpty) {
     }

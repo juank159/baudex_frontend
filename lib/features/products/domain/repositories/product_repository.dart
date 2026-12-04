@@ -96,6 +96,8 @@ abstract class ProductRepository {
     RetentionCategory? retentionCategory,
     double? retentionRate,
     bool? hasRetention,
+    bool? hasExpirationTracking,
+    String? sanitaryRegistry,
   });
 
   /// Actualizar producto
@@ -126,6 +128,8 @@ abstract class ProductRepository {
     RetentionCategory? retentionCategory,
     double? retentionRate,
     bool? hasRetention,
+    bool? hasExpirationTracking,
+    String? sanitaryRegistry,
   });
 
   /// Actualizar estado del producto
