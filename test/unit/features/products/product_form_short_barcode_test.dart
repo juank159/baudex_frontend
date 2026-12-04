@@ -90,6 +90,8 @@ class _Repo extends Mock implements ProductRepository {
     RetentionCategory? retentionCategory,
     double? retentionRate,
     bool? hasRetention,
+    bool? hasExpirationTracking,
+    String? sanitaryRegistry,
   }) async {
     updates.add(barcode);
     return Right(product);
