@@ -13,6 +13,8 @@ import 'keyboard_shortcuts_dialog.dart';
 import '../../../features/auth/presentation/controllers/auth_controller.dart';
 import '../../core/theme/elegant_light_theme.dart';
 import '../../presentation/widgets/sync_status_indicator.dart';
+import '../../core/services/business_profile_service.dart';
+import '../../../features/inventory/presentation/controllers/pharmacy_expiry_counter.dart';
 
 /// Drawer principal de la aplicación que se puede usar en cualquier pantalla
 /// Incluye navegación completa y gestión de estado
@@ -23,6 +25,14 @@ class AppDrawer extends GetWidget<AppDrawerController> {
 
   @override
   Widget build(BuildContext context) {
+    // Farmacia: al abrir el menú se recuenta lo vencido y por vencer.
+    if (BusinessProfileService.isPharmacy) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        try {
+          PharmacyExpiryCounter.instance().refreshCounts();
+        } catch (_) {}
+      });
+    }
     return Drawer(
       backgroundColor: Colors.transparent,
       elevation: 0,
@@ -394,6 +404,18 @@ class AppDrawer extends GetWidget<AppDrawerController> {
     });
   }
 
+  /// Farmacia: vencidos + por vencer (mismo conteo que la tarjeta de
+  /// Inventario). Fuera de farmacia, 0.
+  int _pharmacyExpiryBadge() {
+    if (!BusinessProfileService.isPharmacy) return 0;
+    try {
+      final counter = PharmacyExpiryCounter.instance();
+      return counter.expired.value + counter.quarantine.value;
+    } catch (_) {
+      return 0;
+    }
+  }
+
   Widget _buildMenuItem(BuildContext context, DrawerMenuItem item) {
     if (item.hasSubmenu) {
       return _buildSubmenuItem(context, item);
@@ -444,7 +466,9 @@ class AppDrawer extends GetWidget<AppDrawerController> {
               children: [
                 // Icono con efecto 3D
                 Obx(() {
-                  final badgeCount = controller.getBadgeCount(item.id);
+                  final badgeCount = item.id == 'pharmacy_expiry'
+                      ? _pharmacyExpiryBadge()
+                      : controller.getBadgeCount(item.id);
                   
                   return Container(
                     padding: const EdgeInsets.all(8),

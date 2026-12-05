@@ -14,6 +14,8 @@ import '../../../../app/data/local/sync_service.dart';
 import 'dart:async';
 import 'dart:convert';
 import '../../../../app/core/mixins/sync_auto_refresh_mixin.dart';
+import '../../../../app/core/navigation/route_stack_observer.dart';
+import '../../../../app/core/session/app_idle.dart';
 import '../../../../app/core/services/tenant_datetime_service.dart';
 import '../../../../app/core/network/dio_client.dart';
 import '../../../../app/core/network/network_info.dart';
@@ -183,10 +185,38 @@ class DashboardController extends GetxController
     return profitabilityStats?.grossMarginPercentage ?? 0.0;
   }
 
+  // Avisos de stock bajo y vencimientos: se recalculan cuando se guarda
+  // algo en el equipo (venta sin internet sube la cola) y al volver de
+  // facturación, sin tener que recargar a mano.
+  Worker? _pendingWorker;
+  int _lastPending = 0;
+
+  void _onPagePopped() {
+    if (_isDisposed) return;
+    if (AppIdle.isSellingRoute(RouteStackObserver.instance.lastPoppedName)) {
+      requestSyncRefresh();
+    }
+  }
+
+  void _watchLocalChanges() {
+    try {
+      final sync = Get.find<SyncService>();
+      _lastPending = sync.pendingOperationsCount;
+      _pendingWorker = ever<int>(sync.pendingOperationsCountObs, (n) {
+        if (n > _lastPending) requestSyncRefresh();
+        _lastPending = n;
+      });
+    } catch (_) {
+      // Sin SyncService (pruebas).
+    }
+    RouteStackObserver.instance.pagePops.addListener(_onPagePopped);
+  }
+
   @override
   void onInit() {
     super.onInit();
     setupSyncListener();
+    _watchLocalChanges();
 
     // Establecer el rango de fechas para HOY
     final now = Get.find<TenantDateTimeService>().now();
@@ -1151,6 +1181,8 @@ class DashboardController extends GetxController
   @override
   void onClose() {
     _isDisposed = true;
+    _pendingWorker?.dispose();
+    RouteStackObserver.instance.pagePops.removeListener(_onPagePopped);
     _isLoadingStats.close();
     _isLoadingActivity.close();
     _isLoadingNotifications.close();

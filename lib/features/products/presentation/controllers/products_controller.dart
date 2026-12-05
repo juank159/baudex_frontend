@@ -11,6 +11,10 @@ import '../../../../app/core/mixins/cache_first_mixin.dart';
 import '../../../../app/core/mixins/sync_auto_refresh_mixin.dart';
 import '../../domain/entities/product.dart';
 import '../../domain/services/product_code_rules.dart';
+import '../../domain/services/low_stock_report.dart';
+import '../../../inventory/presentation/services/inventory_export_service.dart';
+import '../../../settings/presentation/controllers/organization_controller.dart';
+import '../../../../app/core/theme/futuristic_notifications.dart';
 import '../../data/repositories/product_offline_repository.dart';
 import '../../domain/entities/product_price.dart';
 import '../../domain/usecases/get_products_usecase.dart';
@@ -841,6 +845,64 @@ class ProductsController extends GetxController
     _totalItems.value = meta.totalItems;
     _hasNextPage.value = meta.hasNextPage;
     _hasPreviousPage.value = meta.hasPreviousPage;
+  }
+
+  // ==================== REPORTE DE STOCK BAJO ====================
+
+  final _isExportingLowStock = false.obs;
+  bool get isExportingLowStock => _isExportingLowStock.value;
+
+  String? get _businessName {
+    try {
+      if (Get.isRegistered<OrganizationController>()) {
+        return Get.find<OrganizationController>().currentOrganization?.name;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// Descarga "Productos con stock bajo" en PDF o Excel. Lee la base del
+  /// equipo (funciona sin internet) y aplica la regla única.
+  Future<void> downloadLowStockReport({required bool pdf}) async {
+    if (_isExportingLowStock.value) return;
+    _isExportingLowStock.value = true;
+    try {
+      final result = await _getLowStockProductsUseCase(const NoParams());
+      final products = result.fold((_) => null, (list) => list);
+      if (products == null) {
+        FuturisticNotifications.showError(
+          'No se pudo generar el reporte',
+          'No se pudieron leer los productos de este equipo.',
+        );
+        return;
+      }
+      final rows = lowStockRowsFromProducts(products);
+      if (rows.isEmpty) {
+        FuturisticNotifications.showInfo(
+          'Sin productos con stock bajo',
+          'Ningún producto está en o por debajo de su stock mínimo.',
+        );
+        return;
+      }
+      final now = DateTime.now();
+      final path = pdf
+          ? await InventoryExportService.downloadLowStockToPDF(
+              rows: rows, generatedAt: now, businessName: _businessName)
+          : await InventoryExportService.downloadLowStockToExcel(
+              rows: rows, generatedAt: now, businessName: _businessName);
+      FuturisticNotifications.showSuccess(
+        'Reporte guardado',
+        'Archivo "${path.split(RegExp(r'[\\/]')).last}" guardado.',
+      );
+    } catch (e) {
+      if (e.toString().contains('cancelada')) return; // el usuario canceló
+      FuturisticNotifications.showError(
+        'No se pudo generar el reporte',
+        'Intenta de nuevo. Si sigue fallando, avísale a soporte.',
+      );
+    } finally {
+      _isExportingLowStock.value = false;
+    }
   }
 
   /// Mostrar mensaje de error

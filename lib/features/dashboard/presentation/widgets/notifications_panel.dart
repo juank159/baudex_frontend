@@ -10,6 +10,8 @@ import '../../../../app/config/themes/app_dimensions.dart';
 import '../../../../app/config/themes/app_text_styles.dart';
 import '../../../../app/core/theme/elegant_light_theme.dart';
 import '../../../../app/shared/widgets/shimmer_loading.dart';
+import '../../../../app/config/routes/app_routes.dart';
+import '../../domain/services/notification_routing.dart';
 
 class NotificationsPanel extends GetView<DashboardController> {
   const NotificationsPanel({super.key});
@@ -202,10 +204,13 @@ class NotificationsPanel extends GetView<DashboardController> {
           _ModernNotificationItem(
             notification: displayNotifications[index],
             index: index,
-            onTap:
-                () => controller.markNotificationAsRead(
-                  displayNotifications[index].id,
-                ),
+            onTap: () {
+              final n = displayNotifications[index];
+              controller.markNotificationAsRead(n.id);
+              if (notificationOpensLowStock(type: n.type.name)) {
+                Get.toNamed(AppRoutes.productsLowStock);
+              }
+            },
           ),
         if (controller.notifications.length > 4) ...[
           const SizedBox(height: 16),
@@ -228,8 +233,13 @@ class NotificationsPanel extends GetView<DashboardController> {
             notification: displayNotifications[index],
             index: index,
             onTap: () {
-              if (displayNotifications[index].actionUrl != null) {
-                // TODO: Navigate to action URL or perform action
+              final n = displayNotifications[index];
+              // Stock bajo / agotado: a Productos con el filtro puesto.
+              if (notificationOpensLowStock(
+                type: n.type.value,
+                actionUrl: n.actionUrl,
+              )) {
+                Get.toNamed(AppRoutes.productsLowStock);
               }
             },
           ),

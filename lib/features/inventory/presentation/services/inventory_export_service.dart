@@ -18,9 +18,27 @@ import '../../domain/entities/kardex_entry.dart';
 import '../../domain/entities/kardex_report.dart';
 import '../../domain/entities/inventory_batch.dart';
 import '../../domain/entities/warehouse.dart';
+import '../../domain/rules/pharmacy_expiry_rows.dart' show excelSafeText;
+import '../../../products/domain/services/low_stock_rule.dart';
 
 class InventoryExportService {
   static const String companyName = 'BAUDEX';
+
+  /// Valor de `filterInfo['filterType']` cuando está puesto el filtro de
+  /// stock bajo en Inventario › Saldos.
+  static const String lowStockFilterName = 'Stock Bajo';
+
+  /// Título del reporte de saldos: "Stock bajo" con ese filtro puesto.
+  static String balancesReportTitle(Map<String, String>? filterInfo) =>
+      filterInfo?['filterType'] == lowStockFilterName
+          ? 'Stock bajo'
+          : 'Reporte de Balances de Inventario';
+
+  /// Nombre de archivo del reporte de saldos.
+  static String balancesReportFileName(Map<String, String>? filterInfo) =>
+      filterInfo?['filterType'] == lowStockFilterName
+          ? 'inventario_stock_bajo'
+          : 'inventario_balances';
 
   // ==================== EXCEL EXPORTS ====================
 
@@ -62,7 +80,7 @@ class InventoryExportService {
       final titleCell = sheet.cell(
         CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: currentRow),
       );
-      titleCell.value = TextCellValue('Reporte de Balances de Inventario');
+      titleCell.value = TextCellValue(balancesReportTitle(filterInfo));
       titleCell.cellStyle = CellStyle(bold: true, fontSize: 14);
       sheet.merge(
         CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: currentRow),
@@ -146,7 +164,7 @@ class InventoryExportService {
         sheet.setColumnAutoFit(i);
       }
 
-      await _saveAndShareExcel(excel, 'inventario_balances', shareOnly: true);
+      await _saveAndShareExcel(excel, balancesReportFileName(filterInfo), shareOnly: true);
     } catch (e) {
       throw Exception('Error exportando balances a Excel: $e');
     }
@@ -190,7 +208,7 @@ class InventoryExportService {
       final titleCell = sheet.cell(
         CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: currentRow),
       );
-      titleCell.value = TextCellValue('Reporte de Balances de Inventario');
+      titleCell.value = TextCellValue(balancesReportTitle(filterInfo));
       titleCell.cellStyle = CellStyle(bold: true, fontSize: 14);
       sheet.merge(
         CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: currentRow),
@@ -274,7 +292,7 @@ class InventoryExportService {
         sheet.setColumnAutoFit(i);
       }
 
-      return await _saveExcelWithPicker(excel, 'inventario_balances');
+      return await _saveExcelWithPicker(excel, balancesReportFileName(filterInfo));
     } catch (e) {
       throw Exception('Error descargando balances a Excel: $e');
     }
@@ -574,7 +592,7 @@ class InventoryExportService {
           margin: const pw.EdgeInsets.all(20),
           build:
               (context) => [
-                _buildPDFHeader('Reporte de Balances de Inventario'),
+                _buildPDFHeader(balancesReportTitle(filterInfo)),
                 pw.SizedBox(height: 20),
                 _buildBalancesTable(balances),
                 pw.SizedBox(height: 20),
@@ -583,7 +601,7 @@ class InventoryExportService {
         ),
       );
 
-      await _saveAndSharePDF(pdf, 'inventario_balances', shareOnly: true);
+      await _saveAndSharePDF(pdf, balancesReportFileName(filterInfo), shareOnly: true);
     } catch (e) {
       throw Exception('Error exportando balances a PDF: $e');
     }
@@ -603,7 +621,7 @@ class InventoryExportService {
           margin: const pw.EdgeInsets.all(20),
           build:
               (context) => [
-                _buildPDFHeader('Reporte de Balances de Inventario'),
+                _buildPDFHeader(balancesReportTitle(filterInfo)),
                 pw.SizedBox(height: 20),
                 _buildBalancesTable(balances),
                 pw.SizedBox(height: 20),
@@ -612,7 +630,7 @@ class InventoryExportService {
         ),
       );
 
-      return await _savePDFWithPicker(pdf, 'inventario_balances');
+      return await _savePDFWithPicker(pdf, balancesReportFileName(filterInfo));
     } catch (e) {
       throw Exception('Error descargando balances a PDF: $e');
     }
@@ -3176,5 +3194,201 @@ class InventoryExportService {
         ),
       ],
     );
+  }
+
+  // ==================== STOCK BAJO (productos) ====================
+  //
+  // Sale de la lista que se le pase (en la app: la base del equipo), así
+  // funciona sin internet. Ordenado de más crítico a menos crítico.
+
+  /// Libro de Excel del reporte de stock bajo. Celdas de texto protegidas
+  /// contra fórmulas (mismo escape que la auditoría de farmacia).
+  static Excel buildLowStockExcel({
+    required List<LowStockRow> rows,
+    required DateTime generatedAt,
+    String? businessName,
+  }) {
+    final excel = Excel.createExcel();
+    final sheet = excel['Stock bajo'];
+    excel.delete('Sheet1');
+
+    var rowIndex = 0;
+    void writeLine(String text, {bool bold = false, int? fontSize}) {
+      final cell = sheet.cell(
+        CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: rowIndex),
+      );
+      cell.value = TextCellValue(excelSafeText(text));
+      cell.cellStyle = CellStyle(bold: bold, fontSize: fontSize);
+      rowIndex++;
+    }
+
+    writeLine(lowStockReportTitle, bold: true, fontSize: 14);
+    if (businessName != null && businessName.trim().isNotEmpty) {
+      writeLine(businessName.trim(), bold: true);
+    }
+    writeLine('Generado el ${lowStockReportDate(generatedAt)} · '
+        '${rows.length} producto${rows.length == 1 ? '' : 's'}');
+    rowIndex++;
+
+    for (var c = 0; c < lowStockReportColumns.length; c++) {
+      final cell = sheet.cell(
+        CellIndex.indexByColumnRow(columnIndex: c, rowIndex: rowIndex),
+      );
+      cell.value = TextCellValue(lowStockReportColumns[c]);
+      cell.cellStyle = CellStyle(bold: true);
+    }
+    rowIndex++;
+
+    for (final row in sortLowStockRows(rows)) {
+      final cells = lowStockReportCells(row);
+      for (var c = 0; c < cells.length; c++) {
+        sheet
+            .cell(CellIndex.indexByColumnRow(columnIndex: c, rowIndex: rowIndex))
+            .value = TextCellValue(excelSafeText(cells[c]));
+      }
+      rowIndex++;
+    }
+
+    const widths = <double>[40, 18, 12, 12, 12];
+    for (var c = 0; c < widths.length; c++) {
+      sheet.setColumnWidth(c, widths[c]);
+    }
+    return excel;
+  }
+
+  /// Documento PDF del reporte de stock bajo.
+  static pw.Document buildLowStockPdf({
+    required List<LowStockRow> rows,
+    required DateTime generatedAt,
+    String? businessName,
+  }) {
+    final sorted = sortLowStockRows(rows);
+    final pdf = pw.Document();
+    final font = pw.Font.helvetica();
+    final bold = pw.Font.helveticaBold();
+    pw.Widget cell(String text,
+            {bool header = false, bool right = false, PdfColor? color}) =>
+        pw.Padding(
+          padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+          child: pw.Text(
+            text,
+            textAlign: right ? pw.TextAlign.right : pw.TextAlign.left,
+            style: pw.TextStyle(
+              font: header ? bold : font,
+              fontSize: header ? 9 : 8.5,
+              color: color,
+            ),
+          ),
+        );
+
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(28),
+        build: (context) => [
+          pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Expanded(
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(lowStockReportTitle,
+                        style: pw.TextStyle(font: bold, fontSize: 18)),
+                    if (businessName != null && businessName.trim().isNotEmpty)
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.only(top: 4),
+                        child: pw.Text(businessName.trim(),
+                            style: pw.TextStyle(font: bold, fontSize: 12)),
+                      ),
+                  ],
+                ),
+              ),
+              pw.Text('Generado: ${lowStockReportDate(generatedAt)}',
+                  style: pw.TextStyle(font: font, fontSize: 9)),
+            ],
+          ),
+          pw.SizedBox(height: 6),
+          pw.Text(
+            '${sorted.length} producto${sorted.length == 1 ? '' : 's'} en o por '
+            'debajo de su stock mínimo. Ordenado del más crítico al menos crítico.',
+            style: pw.TextStyle(font: font, fontSize: 9, color: PdfColors.grey700),
+          ),
+          pw.Divider(thickness: 1.5),
+          if (sorted.isEmpty)
+            pw.Padding(
+              padding: const pw.EdgeInsets.symmetric(vertical: 24),
+              child: pw.Text('No hay productos con stock bajo.',
+                  style: pw.TextStyle(font: font, fontSize: 11)),
+            )
+          else
+            pw.Table(
+              border: pw.TableBorder.all(width: 0.5, color: PdfColors.grey500),
+              columnWidths: const {
+                0: pw.FlexColumnWidth(4),
+                1: pw.FlexColumnWidth(2),
+                2: pw.FlexColumnWidth(1.2),
+                3: pw.FlexColumnWidth(1.2),
+                4: pw.FlexColumnWidth(1.2),
+              },
+              children: [
+                pw.TableRow(
+                  decoration: const pw.BoxDecoration(color: PdfColors.grey300),
+                  children: [
+                    for (var i = 0; i < lowStockReportColumns.length; i++)
+                      cell(lowStockReportColumns[i], header: true, right: i >= 2),
+                  ],
+                ),
+                for (final row in sorted)
+                  pw.TableRow(
+                    children: [
+                      for (final entry in lowStockReportCells(row).asMap().entries)
+                        cell(
+                          entry.value,
+                          right: entry.key >= 2,
+                          color: entry.key == 2 && row.isOutOfStock
+                              ? PdfColors.red700
+                              : null,
+                        ),
+                    ],
+                  ),
+              ],
+            ),
+          pw.SizedBox(height: 12),
+          pw.Text('Faltante = mínimo - stock. Reporte generado por Baudex.',
+              style: pw.TextStyle(font: font, fontSize: 7.5, color: PdfColors.grey600)),
+        ],
+      ),
+    );
+    return pdf;
+  }
+
+  /// Guarda el PDF de stock bajo donde elija el usuario. Devuelve la ruta.
+  static Future<String> downloadLowStockToPDF({
+    required List<LowStockRow> rows,
+    required DateTime generatedAt,
+    String? businessName,
+  }) async {
+    final pdf = buildLowStockPdf(
+      rows: rows,
+      generatedAt: generatedAt,
+      businessName: businessName,
+    );
+    return _savePDFWithPicker(pdf, lowStockReportFileName(generatedAt));
+  }
+
+  /// Guarda el Excel de stock bajo donde elija el usuario. Devuelve la ruta.
+  static Future<String> downloadLowStockToExcel({
+    required List<LowStockRow> rows,
+    required DateTime generatedAt,
+    String? businessName,
+  }) async {
+    final excel = buildLowStockExcel(
+      rows: rows,
+      generatedAt: generatedAt,
+      businessName: businessName,
+    );
+    return _saveExcelWithPicker(excel, lowStockReportFileName(generatedAt));
   }
 }

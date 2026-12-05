@@ -13,6 +13,8 @@ import '../widgets/notification_filter_widget.dart';
 import '../widgets/notification_skeleton_widget.dart';
 import '../../../../app/presentation/widgets/sync_status_indicator.dart';
 import '../../../../app/shared/widgets/app_drawer.dart';
+import '../../../../app/config/routes/app_routes.dart';
+import '../../../dashboard/domain/services/notification_routing.dart';
 
 class NotificationsListScreen extends GetView<NotificationsController> {
   const NotificationsListScreen({super.key});
@@ -1250,6 +1252,12 @@ class NotificationsListScreen extends GetView<NotificationsController> {
     // Mark as read when opening
     if (!notification.isRead) {
       controller.markAsRead(notification.id);
+    }
+
+    // Stock bajo: a Productos con el filtro de stock bajo puesto.
+    if (notificationOpensLowStock(type: notification.type.name)) {
+      Get.toNamed(AppRoutes.productsLowStock);
+      return;
     }
 
     // Navigate to detail screen

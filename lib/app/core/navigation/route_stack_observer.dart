@@ -37,10 +37,20 @@ class RouteStackObserver extends NavigatorObserver {
     if (route is PopupRoute) _popups.add(route);
   }
 
+  /// Sube cada vez que se cierra una pantalla (no un diálogo); con
+  /// [lastPoppedName] las pantallas de abajo saben de dónde se volvió
+  /// (p. ej. el tablero recalcula al volver de facturación).
+  final ValueNotifier<int> pagePops = ValueNotifier<int>(0);
+  String? lastPoppedName;
+
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
     _stack.remove(route);
     _popups.remove(route);
+    if (route is PageRoute) {
+      lastPoppedName = route.settings.name;
+      pagePops.value++;
+    }
   }
 
   @override

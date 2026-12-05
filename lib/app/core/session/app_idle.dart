@@ -27,8 +27,11 @@ class AppIdle {
       !sellingVisible && !dialogOpen && idleFor >= quiet;
 
   /// La pantalla visible es facturación (punto de venta).
-  static bool get sellingScreenVisible {
-    final route = Get.currentRoute;
+  static bool get sellingScreenVisible => isSellingRoute(Get.currentRoute);
+
+  /// ¿Esta ruta es facturación (punto de venta)?
+  static bool isSellingRoute(String? route) {
+    if (route == null) return false;
     return route.startsWith(AppRoutes.invoicesWithTabs) ||
         route.startsWith(AppRoutes.invoicesCreate) ||
         route.startsWith(AppRoutes.invoicesEdit);

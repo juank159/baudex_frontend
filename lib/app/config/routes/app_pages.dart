@@ -408,7 +408,7 @@ class AppPages {
 
     GetPage(
       name: AppRoutes.productsLowStock,
-      page: () => const ProductsListScreen(),
+      page: () => const ProductsListScreen(initialLowStock: true),
       binding: BindingsBuilder(() {
         if (!Get.isRegistered<ProductsController>()) {
           ProductBinding().dependencies();

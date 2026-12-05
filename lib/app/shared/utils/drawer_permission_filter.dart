@@ -1,5 +1,6 @@
 import 'package:get/get.dart';
 import '../../core/services/permissions_service.dart';
+import '../../core/services/business_profile_service.dart';
 import '../../../features/employees/domain/entities/module_permission.dart';
 import '../../../features/settings/presentation/controllers/organization_controller.dart';
 import '../models/drawer_menu_item.dart';
@@ -29,6 +30,7 @@ class DrawerPermissionFilter {
     'initial_inventory': ModuleCode.inventory,
     'categories': ModuleCode.products,
     'inventory': ModuleCode.inventory,
+    'pharmacy_expiry': ModuleCode.inventory,
     // Compras / proveedores
     'purchase_orders': ModuleCode.purchaseOrders,
     'suppliers': ModuleCode.purchaseOrders,
@@ -76,6 +78,9 @@ class DrawerPermissionFilter {
   /// todos los usuarios del tenant.
   static const Set<String> _manualStockItems = {'initial_inventory'};
 
+  /// Solo para el perfil farmacia.
+  static const Set<String> _pharmacyItems = {'pharmacy_expiry'};
+
   static const Set<String> _cashRegisterItems = {
     'cash_register',
   };
@@ -91,6 +96,11 @@ class DrawerPermissionFilter {
     if (_cashRegisterItems.contains(item.id) &&
         Get.isRegistered<OrganizationController>() &&
         !Get.find<OrganizationController>().isCashRegisterEnabled) {
+      return null;
+    }
+
+    // 0a. Entradas de farmacia: solo si el negocio es farmacia.
+    if (_pharmacyItems.contains(item.id) && !BusinessProfileService.isPharmacy) {
       return null;
     }
 

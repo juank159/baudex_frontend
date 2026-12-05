@@ -836,6 +836,9 @@ class SyncService extends GetxService {
   // Operaciones pendientes
   final RxInt _pendingOperationsCount = 0.obs;
   int get pendingOperationsCount => _pendingOperationsCount.value;
+  /// Observable del conteo: sube cuando se guarda algo en el equipo sin
+  /// internet (p. ej. una venta). Las pantallas lo usan para recalcular.
+  RxInt get pendingOperationsCountObs => _pendingOperationsCount;
 
   // Operaciones que excedieron el límite de reintentos y quedaron bloqueadas.
   // Cuando este contador es > 0, hay datos que NUNCA se sincronizarán hasta

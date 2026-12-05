@@ -155,6 +155,16 @@ class AppDrawerController extends GetxController {
         ],
       ),
 
+      // 💊 FARMACIA: lotes vencidos y por vencer (solo perfil farmacia; el
+      // filtro del menú lo oculta en los demás negocios).
+      const DrawerMenuItem(
+        id: 'pharmacy_expiry',
+        title: 'Vencimientos',
+        icon: Icons.event_busy_rounded,
+        route: AppRoutes.inventoryExpiry,
+        subtitle: 'Lotes vencidos y por vencer',
+      ),
+
       // ==================== COMPRAS & PROVEEDORES ====================
       DrawerMenuItem(
         id: 'purchases_group',

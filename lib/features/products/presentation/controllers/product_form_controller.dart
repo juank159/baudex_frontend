@@ -1,5 +1,6 @@
 // lib/features/products/presentation/controllers/product_form_controller.dart
 import '../../../../app/core/services/business_profile_service.dart';
+import '../../domain/services/pharmacy_product_defaults.dart';
 import 'package:flutter/material.dart';
 import 'package:baudex_desktop/app/core/utils/snackbar_policy.dart';
 import 'package:get/get.dart';
@@ -245,6 +246,11 @@ class ProductFormController extends GetxController {
     _productType.value = ProductType.product;
     _productStatus.value = ProductStatus.active;
 
+    // Farmacia: un producto nuevo arranca con vencimiento encendido.
+    tracksExpiry.value = initialTracksExpiry(
+      isPharmacy: BusinessProfileService.isPharmacy,
+      editing: isEditMode,
+    );
   }
 
   /// Inicializar todos los TextEditingController
@@ -1176,7 +1182,11 @@ class ProductFormController extends GetxController {
         ? AppFormatters.formatStock(product.retentionRate)
         : '0';
     _hasRetention.value = product.hasRetention;
-    tracksExpiry.value = product.hasExpirationTracking == true;
+    tracksExpiry.value = initialTracksExpiry(
+      isPharmacy: BusinessProfileService.isPharmacy,
+      editing: true,
+      saved: product.hasExpirationTracking,
+    );
     sanitaryRegistryController.text = product.sanitaryRegistry ?? '';
 
     if (product.hasRetention && product.retentionCategory != null) {
@@ -1404,7 +1414,10 @@ class ProductFormController extends GetxController {
     _isTaxable.value = false;
     _hasRetention.value = false;
     _selectedRetentionCategory.value = null;
-    tracksExpiry.value = false;
+    tracksExpiry.value = initialTracksExpiry(
+      isPharmacy: BusinessProfileService.isPharmacy,
+      editing: false,
+    );
     sanitaryRegistryController.clear();
   }
 

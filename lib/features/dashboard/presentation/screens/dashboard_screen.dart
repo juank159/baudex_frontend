@@ -15,6 +15,7 @@ import '../widgets/financial_analysis_widget.dart';
 import '../widgets/accounts_receivable_widget.dart';
 import '../widgets/cash_flow_summary_widget.dart';
 import '../widgets/credit_notes_banner.dart';
+import '../widgets/stock_alerts_strip.dart';
 import '../widgets/currency_breakdown_widget.dart';
 import '../widgets/purchase_currency_breakdown_widget.dart';
 import '../../../cash_register/presentation/widgets/cash_register_status_badge.dart';
@@ -365,6 +366,8 @@ class _DashboardScreenState extends State<DashboardScreen>
         const CashRegisterClosedBanner(),
         // Phase 1B: Banner prominente cuando hay devoluciones (NCs aplicadas).
         const CreditNotesBanner(),
+        // Avisos de stock bajo y (farmacia) vencimientos.
+        const DashboardStockAlerts(),
         // Charts Section unificada con animación
         _buildAnimatedCard(
           const DashboardChartsSection(),
@@ -487,6 +490,8 @@ class _DashboardScreenState extends State<DashboardScreen>
         const CashRegisterClosedBanner(),
         // Phase 1B: Banner prominente cuando hay devoluciones (NCs aplicadas).
         const CreditNotesBanner(),
+        // Avisos de stock bajo y (farmacia) vencimientos.
+        const DashboardStockAlerts(),
         // Charts Section unificada - Primera fila con animación
         _buildAnimatedCard(
           const SizedBox(
@@ -631,6 +636,8 @@ class _DashboardScreenState extends State<DashboardScreen>
         const CashRegisterClosedBanner(),
         // Phase 1B: Banner prominente cuando hay devoluciones (NCs aplicadas).
         const CreditNotesBanner(),
+        // Avisos de stock bajo y (farmacia) vencimientos.
+        const DashboardStockAlerts(),
         // Primera fila: Análisis Financiero y Desglose de Ingresos en 2 columnas
         SizedBox(
           height: topRowHeight,

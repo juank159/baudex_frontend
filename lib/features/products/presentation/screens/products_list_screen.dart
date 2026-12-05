@@ -11,11 +11,16 @@ import '../../../../app/core/theme/elegant_light_theme.dart';
 import '../controllers/products_controller.dart';
 import '../widgets/product_card_widget.dart';
 import '../widgets/product_skeleton_widget.dart';
+import '../widgets/low_stock_download_button.dart';
 import '../../domain/entities/product.dart';
 import '../../../../app/presentation/widgets/sync_status_indicator.dart';
 
 class ProductsListScreen extends StatefulWidget {
-  const ProductsListScreen({super.key});
+  /// Abre la lista con el filtro de stock bajo puesto (desde el tablero o
+  /// desde un aviso de la campana).
+  final bool initialLowStock;
+
+  const ProductsListScreen({super.key, this.initialLowStock = false});
 
   @override
   State<ProductsListScreen> createState() => _ProductsListScreenState();
@@ -30,6 +35,9 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
     // Limpiar búsqueda cuando regresas a esta pantalla
     WidgetsBinding.instance.addPostFrameCallback((_) {
       controller.clearSearchOnReturn();
+      if (widget.initialLowStock && controller.lowStock != true) {
+        controller.applyStockFilter(lowStock: true);
+      }
     });
   }
 
@@ -165,6 +173,11 @@ class _ProductsListScreenState extends State<ProductsListScreen> {
                 : 'Sin productos con stock bajo',
           );
         }),
+
+        Obx(() => LowStockDownloadButton(
+              busy: controller.isExportingLowStock,
+              onSelected: (pdf) => controller.downloadLowStockReport(pdf: pdf),
+            )),
 
         const SizedBox(width: 8),
       ],

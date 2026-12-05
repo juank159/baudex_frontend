@@ -812,12 +812,17 @@ class InventoryBalanceController extends GetxController {
     if (selectedAlertCard.value == 1) {
       filterName = 'Con Stock';
     } else if (selectedAlertCard.value == 2)
-      filterName = 'Stock Bajo';
+      filterName = InventoryExportService.lowStockFilterName;
     else if (selectedAlertCard.value == 3)
       filterName = 'Sin Stock';
     else if (selectedAlertCard.value == 4)
       filterName = 'Vencidos';
 
+    // El filtro de stock bajo puede ponerse desde la tarjeta o el botón:
+    // con cualquiera, el documento se titula "Stock bajo".
+    if (showLowStock.value) {
+      filterName = InventoryExportService.lowStockFilterName;
+    }
     filterInfo['filterType'] = filterName;
 
     // Información de búsqueda

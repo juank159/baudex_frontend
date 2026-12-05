@@ -8,6 +8,7 @@ import '../../../../app/core/utils/responsive_helper.dart';
 import '../../../../app/config/themes/app_text_styles.dart';
 import '../../../dashboard/domain/entities/notification.dart' as entities;
 import '../controllers/notifications_controller.dart';
+import '../../../../app/config/routes/app_routes.dart';
 
 class NotificationDetailScreen extends GetView<NotificationsController> {
   const NotificationDetailScreen({super.key});
@@ -1065,6 +1066,9 @@ class NotificationDetailScreen extends GetView<NotificationsController> {
         break;
       case entities.NotificationType.sale:
         Get.toNamed('/sales/${notification.relatedId}');
+        break;
+      case entities.NotificationType.lowStock:
+        Get.toNamed(AppRoutes.productsLowStock);
         break;
       default:
         Get.snackbar(
