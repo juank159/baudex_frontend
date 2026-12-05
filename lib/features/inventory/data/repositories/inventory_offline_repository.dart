@@ -25,6 +25,7 @@ import '../models/isar/isar_inventory_movement.dart';
 import '../models/isar/isar_inventory_batch.dart';
 import '../models/isar/isar_inventory_batch_movement.dart';
 import '../../../products/data/models/isar/isar_product.dart';
+import '../../../products/domain/services/low_stock_rule.dart';
 
 /// Implementación offline del repositorio de inventario usando ISAR
 ///
@@ -603,7 +604,13 @@ class InventoryOfflineRepository implements InventoryRepository {
       minStock: minStock,
       averageCost: averageCost,
       totalValue: totalValue,
-      isLowStock: minStock > 0 && totalQuantity <= minStock && totalQuantity > 0,
+      // Regla única de stock bajo (incluye agotados).
+      isLowStock: isLowStockByRule(
+        isActive: product.isActive,
+        isProductType: product.type == IsarProductType.product,
+        stock: totalQuantity.toDouble(),
+        minStock: product.minStock,
+      ),
       isOutOfStock: totalQuantity <= 0,
       warehouseId: warehouseId,
       fifoLots: fifoLots,
@@ -680,10 +687,21 @@ class InventoryOfflineRepository implements InventoryRepository {
         for (final b in batches) {
           (byProduct[b.productId] ??= []).add(b);
         }
+        // Productos con stock y sin ningún lote en el equipo: saldo sin
+        // confirmar (se usa el stock del producto, no 0), igual que en el
+        // saldo individual. Así el filtro "Stock bajo" no los da por agotados.
+        final Set<String> withAnyLot;
+        if (params.warehouseId == null) {
+          withAnyLot = byProduct.keys.toSet();
+        } else {
+          withAnyLot = (await _batchesFor(null)).map((b) => b.productId).toSet();
+        }
         final balances = <InventoryBalance>[];
         for (final product in products) {
           final balance = _balanceFrom(product, byProduct[product.serverId] ?? const [],
-              warehouseId: params.warehouseId);
+              warehouseId: params.warehouseId,
+              stockUnconfirmed: product.stock > 0 &&
+                  !withAnyLot.contains(product.serverId));
           if (params.lowStock == true && !balance.isLowStock) continue;
           if (params.outOfStock == true && !balance.isOutOfStock) continue;
           if (params.nearExpiry == true && balance.nearExpiryQuantity <= 0) continue;
@@ -1663,15 +1681,32 @@ class InventoryOfflineRepository implements InventoryRepository {
         stockByProduct[batch.productId] =
             (stockByProduct[batch.productId] ?? 0) + batch.currentQuantity;
       }
-      // Solo las dos columnas necesarias (mismo orden en ambas listas).
+      // Solo las columnas necesarias (mismo orden en todas las listas).
+      // Regla única: activo, tipo producto, mínimo > 0 y stock <= mínimo
+      // (los agotados cuentan). Sin lotes en el equipo se usa el stock del
+      // producto.
       final productFilter = _isar.isarProducts.filter().deletedAtIsNull();
       final productIds = await productFilter.serverIdProperty().findAll();
       final minStocks = await productFilter.minStockProperty().findAll();
-      for (var i = 0; i < productIds.length && i < minStocks.length; i++) {
-        final totalStock = stockByProduct[productIds[i]];
-        if (totalStock == null) continue;
-        final minStock = minStocks[i];
-        if (minStock > 0 && totalStock <= minStock && totalStock > 0) {
+      final statuses = await productFilter.statusProperty().findAll();
+      final types = await productFilter.typeProperty().findAll();
+      final stocks = await productFilter.stockProperty().findAll();
+      final n = [
+        productIds.length,
+        minStocks.length,
+        statuses.length,
+        types.length,
+        stocks.length,
+      ].reduce((a, b) => a < b ? a : b);
+      for (var i = 0; i < n; i++) {
+        final totalStock =
+            stockByProduct[productIds[i]]?.toDouble() ?? stocks[i];
+        if (isLowStockByRule(
+          isActive: statuses[i] == IsarProductStatus.active,
+          isProductType: types[i] == IsarProductType.product,
+          stock: totalStock,
+          minStock: minStocks[i],
+        )) {
           lowStockCount++;
         }
       }

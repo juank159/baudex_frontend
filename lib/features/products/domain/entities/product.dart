@@ -2,6 +2,7 @@
 import 'package:equatable/equatable.dart';
 import 'product_price.dart';
 import 'tax_enums.dart';
+import '../services/low_stock_rule.dart';
 
 enum ProductStatus { active, inactive, outOfStock }
 
@@ -124,8 +125,14 @@ class Product extends Equatable {
   bool get isActive => status == ProductStatus.active;
   bool get isInStock => stock > 0 && status != ProductStatus.outOfStock;
 
-  // ✅ LÓGICA FINAL: Solo stock <= minStock (cada producto usa su propio minStock)
-  bool get isLowStock => stock <= minStock;
+  // Regla única de stock bajo (igual al servidor): activo, tipo producto,
+  // mínimo configurado (> 0) y stock <= mínimo (los agotados cuentan).
+  bool get isLowStock => isLowStockByRule(
+        isActive: status == ProductStatus.active,
+        isProductType: type == ProductType.product,
+        stock: stock,
+        minStock: minStock,
+      );
 
   String? get primaryImage => images?.isNotEmpty == true ? images!.first : null;
 

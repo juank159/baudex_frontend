@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:baudex_desktop/app/data/local/enums/isar_enums.dart';
 import 'package:baudex_desktop/features/products/domain/entities/product.dart';
 import 'package:baudex_desktop/features/products/domain/entities/tax_enums.dart';
+import 'package:baudex_desktop/features/products/domain/services/low_stock_rule.dart';
 import 'package:baudex_desktop/features/products/data/models/product_model.dart';
 import 'package:isar/isar.dart';
 import 'isar_product_price.dart';
@@ -454,7 +455,13 @@ class IsarProduct {
   // Métodos de utilidad
   bool get isDeleted => deletedAt != null;
   bool get isActive => status == IsarProductStatus.active && !isDeleted;
-  bool get isLowStock => stock <= minStock;
+  /// Regla única de stock bajo (ver low_stock_rule.dart).
+  bool get isLowStock => isLowStockByRule(
+        isActive: isActive,
+        isProductType: type == IsarProductType.product,
+        stock: stock,
+        minStock: minStock,
+      );
   bool get needsSync => !isSynced;
 
   void markAsUnsynced() {

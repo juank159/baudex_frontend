@@ -298,7 +298,7 @@ class ProductLocalDataSourceImpl implements ProductLocalDataSource {
     try {
       final products = await getCachedProducts();
       return products
-          .where((product) => product.stock <= product.minStock)
+          .where((product) => product.isLowStock)
           .toList();
     } catch (e) {
       return [];

@@ -544,7 +544,7 @@ class ProductRepositoryImpl implements ProductRepository {
       AppLogger.w(' Error del servidor en getLowStockProducts: $e - intentando cache local...');
       try {
         final cached = await localDataSource.getCachedProducts();
-        final lowStockProducts = cached.where((p) => p.stock <= p.minStock).toList();
+        final lowStockProducts = cached.where((p) => p.isLowStock).toList();
         if (lowStockProducts.isNotEmpty) {
           AppLogger.i(' ${lowStockProducts.length} productos con stock bajo encontrados en cache');
           return Right(lowStockProducts.map((model) => model.toEntity()).toList());
@@ -2373,7 +2373,9 @@ class ProductRepositoryImpl implements ProductRepository {
           // Contar stock
           if (product.stock <= 0) {
             outOfStock++;
-          } else if (product.stock <= product.minStock) {
+          }
+          // Regla única: los agotados también cuentan como stock bajo.
+          if (product.isLowStock) {
             lowStock++;
           }
           

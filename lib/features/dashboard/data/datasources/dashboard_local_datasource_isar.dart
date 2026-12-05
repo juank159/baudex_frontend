@@ -10,6 +10,7 @@ import '../../../../app/core/utils/app_logger.dart';
 import '../../../invoices/data/models/isar/isar_invoice.dart';
 import '../../../expenses/data/models/isar/isar_expense.dart';
 import '../../../products/data/models/isar/isar_product.dart';
+import '../../../products/domain/services/low_stock_rule.dart';
 import '../../../customers/data/models/isar/isar_customer.dart';
 import '../../../notifications/data/models/isar/isar_notification.dart';
 import '../../../inventory/data/models/isar/isar_inventory_batch.dart';
@@ -323,12 +324,27 @@ class DashboardLocalDataSourceIsar implements DashboardLocalDataSource {
           await productBase.and().statusEqualTo(IsarProductStatus.active).count();
       final outOfStockProducts =
           await productBase.and().stockLessThan(0, include: true).count();
-      // Stock bajo compara dos columnas: se leen solo esas dos.
+      // Stock bajo: regla única (activo, tipo producto, mínimo > 0 y
+      // stock <= mínimo; los agotados cuentan). Se leen solo esas columnas.
       final stocks = await productBase.stockProperty().findAll();
       final minStocks = await productBase.minStockProperty().findAll();
+      final statuses = await productBase.statusProperty().findAll();
+      final types = await productBase.typeProperty().findAll();
       int lowStockProducts = 0;
-      for (var i = 0; i < stocks.length && i < minStocks.length; i++) {
-        if (stocks[i] <= minStocks[i]) lowStockProducts++;
+      for (var i = 0;
+          i < stocks.length &&
+              i < minStocks.length &&
+              i < statuses.length &&
+              i < types.length;
+          i++) {
+        if (isLowStockByRule(
+          isActive: statuses[i] == IsarProductStatus.active,
+          isProductType: types[i] == IsarProductType.product,
+          stock: stocks[i],
+          minStock: minStocks[i],
+        )) {
+          lowStockProducts++;
+        }
       }
 
       final customerBase = _isar.isarCustomers.filter().deletedAtIsNull();

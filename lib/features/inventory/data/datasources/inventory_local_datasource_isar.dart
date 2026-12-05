@@ -23,6 +23,8 @@ import '../../domain/entities/inventory_movement.dart';
 import '../../domain/repositories/inventory_repository.dart';
 import 'inventory_local_datasource.dart';
 import '../../../../app/data/local/isar_rekey.dart';
+import '../../../products/data/models/isar/isar_product.dart';
+import '../../../products/domain/services/low_stock_rule.dart';
 
 /// Implementación ISAR del datasource local de inventory
 ///
@@ -705,6 +707,20 @@ class InventoryLocalDataSourceIsar implements InventoryLocalDataSource {
     return null;
   }
 
+  /// Productos locales por serverId, en una consulta.
+  Future<Map<String, IsarProduct>> _productsByServerId(
+      Iterable<String> ids) async {
+    final list = ids.toList();
+    if (list.isEmpty) return {};
+    final products = await _isar.isarProducts
+        .filter()
+        .deletedAtIsNull()
+        .and()
+        .anyOf(list, (q, String id) => q.serverIdEqualTo(id))
+        .findAll();
+    return {for (final p in products) p.serverId: p};
+  }
+
   /// Calcula balances dinámicamente desde los batches almacenados en ISAR
   Future<PaginatedResult<InventoryBalanceModel>?> _computeBalancesFromBatches(
     InventoryBalanceQueryParams params,
@@ -754,19 +770,24 @@ class InventoryLocalDataSourceIsar implements InventoryLocalDataSource {
       }
     }
 
+    // Mínimo, estado y tipo de cada producto (regla única de stock bajo).
+    final productsById = await _productsByServerId(balanceMap.keys);
+
     // Convertir a modelos
     var balancesList = balanceMap.values.map((acc) {
       final avgCost = acc.totalQuantity > 0 ? acc.totalCost / acc.totalQuantity : 0.0;
+      final product = productsById[acc.productId];
+      final minStock = product?.minStock ?? 0;
       return InventoryBalanceModel(
         productId: acc.productId,
         productName: acc.productName,
         productSku: acc.productSku,
         categoryName: acc.categoryName,
         totalQuantity: acc.totalQuantity,
-        minStock: 10, // Default - no disponible en batch
+        minStock: minStock.toInt(),
         averageCost: avgCost,
         totalValue: acc.totalCost,
-        isLowStock: acc.totalQuantity > 0 && acc.totalQuantity <= 10,
+        isLowStock: _isLowStock(product, acc.totalQuantity.toDouble()),
         isOutOfStock: acc.totalQuantity <= 0,
         warehouseId: acc.warehouseId,
       );
@@ -909,6 +930,7 @@ class InventoryLocalDataSourceIsar implements InventoryLocalDataSource {
       }
 
       final avgCost = totalQuantity > 0 ? totalCost / totalQuantity : 0.0;
+      final product = (await _productsByServerId([productId]))[productId];
 
       return InventoryBalanceModel(
         productId: productId,
@@ -916,10 +938,10 @@ class InventoryLocalDataSourceIsar implements InventoryLocalDataSource {
         productSku: productSku,
         categoryName: '',
         totalQuantity: totalQuantity,
-        minStock: 10,
+        minStock: (product?.minStock ?? 0).toInt(),
         averageCost: avgCost,
         totalValue: totalCost,
-        isLowStock: totalQuantity < 10,
+        isLowStock: _isLowStock(product, totalQuantity.toDouble()),
         isOutOfStock: totalQuantity <= 0,
         warehouseId: warehouseId,
       );
@@ -1538,6 +1560,17 @@ class InventoryLocalDataSourceIsar implements InventoryLocalDataSource {
 }
 
 /// Helper class para acumular datos de balance por producto
+/// Regla única de stock bajo sobre el producto local (sin producto: no).
+bool _isLowStock(IsarProduct? product, double stock) {
+  if (product == null) return false;
+  return isLowStockByRule(
+    isActive: product.isActive,
+    isProductType: product.type == IsarProductType.product,
+    stock: stock,
+    minStock: product.minStock,
+  );
+}
+
 class _ProductBalanceAccumulator {
   final String productId;
   final String productName;

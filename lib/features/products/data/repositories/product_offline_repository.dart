@@ -113,7 +113,7 @@ class ProductOfflineRepository implements ProductRepository {
         // precio dentro de la lista de precios): se resuelven en memoria.
         List<IsarProduct> allProducts = await query.findAll();
         if (lowStock == true) {
-          allProducts = allProducts.where((p) => p.stock <= p.minStock).toList();
+          allProducts = allProducts.where((p) => p.isLowStock).toList();
         }
         if (priceFilter) {
           allProducts = allProducts.where((p) => p.prices.any((price) {
@@ -374,7 +374,7 @@ class ProductOfflineRepository implements ProductRepository {
           .findAll();
 
       final lowStockProducts = allProducts
-          .where((p) => p.stock <= p.minStock)
+          .where((p) => p.isLowStock)
           .map((p) => p.toEntity())
           .toList();
 
@@ -432,12 +432,12 @@ class ProductOfflineRepository implements ProductRepository {
           .findAll();
 
       // Mismas definiciones que el servidor: "agotado" es el estado del
-      // producto y "stock bajo" es stock <= mínimo (incluye los de 0).
+      // producto y "stock bajo" es la regla única (low_stock_rule.dart).
       final total = allProducts.length;
       final active = allProducts.where((p) => p.status == IsarProductStatus.active).length;
       final inactive = allProducts.where((p) => p.status == IsarProductStatus.inactive).length;
       final outOfStock = allProducts.where((p) => p.status == IsarProductStatus.outOfStock).length;
-      final lowStock = allProducts.where((p) => p.stock <= p.minStock).length;
+      final lowStock = allProducts.where((p) => p.isLowStock).length;
 
       // Calculate total value (stock * cost price)
       double totalValue = 0.0;

@@ -1,6 +1,7 @@
 import '../../domain/entities/product.dart';
 import '../../domain/entities/tax_enums.dart';
 import 'product_price_model.dart';
+import '../../domain/services/low_stock_rule.dart';
 
 class ProductModel {
   final String id;
@@ -208,6 +209,14 @@ class ProductModel {
   }
 
   // Conversión a entidad del dominio
+  /// Regla única de stock bajo (ver low_stock_rule.dart).
+  bool get isLowStock => isLowStockByRule(
+        isActive: status.toLowerCase() == 'active',
+        isProductType: type.toLowerCase() != 'service',
+        stock: stock,
+        minStock: minStock,
+      );
+
   Product toEntity() {
     return Product(
       id: id,
