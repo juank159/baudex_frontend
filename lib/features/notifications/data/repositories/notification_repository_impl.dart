@@ -20,6 +20,7 @@ import '../../../../app/data/local/isar_database.dart';
 import '../../../../app/data/local/local_first.dart';
 import '../../../dashboard/data/repositories/notification_offline_repository.dart';
 import '../models/isar/isar_notification.dart';
+import '../../domain/services/notification_read_rules.dart';
 
 /// Implementación del repositorio de notificaciones
 ///
@@ -487,42 +488,76 @@ class NotificationRepositoryImpl implements NotificationRepository {
       }
 
       final isConnected = await networkInfo.isConnected;
+      if (!isConnected) {
+        // Sin conexión: se marca en el equipo y se sube después por la cola.
+        return _markAsReadLocallyAndQueue(id);
+      }
 
-      if (isConnected) {
+      try {
+        final notification = await remoteDataSource.markAsRead(id);
+
+        // Actualizar en cache
         try {
-          final notification = await remoteDataSource.markAsRead(id);
-
-          // Actualizar en cache
-          try {
-            await localDataSource.cacheNotification(notification);
-          } catch (e) {
-            AppLogger.w('Error al actualizar cache: $e');
-          }
-
-          return Right(notification.toEntity());
-        } on ServerException catch (e) {
-          if (e.statusCode == 404) {
-            return Left(ServerFailure('Notificación no encontrada'));
-          }
-          AppLogger.w('ServerException: ${e.message}');
-          // Agregar a cola de sincronización
-          await _addMarkAsReadToSyncQueue(id);
-          return Left(ServerFailure(e.message));
+          await localDataSource.cacheNotification(notification);
         } catch (e) {
-          AppLogger.e('Error al marcar como leída: $e');
-          await _addMarkAsReadToSyncQueue(id);
-          return Left(UnknownFailure('Error al marcar como leída'));
+          AppLogger.w('Error al actualizar cache: $e');
         }
-      } else {
-        // Sin conexión: agregar a cola de sync
-        AppLogger.w('Sin conexión - Agregando a cola de sync');
-        await _addMarkAsReadToSyncQueue(id);
-        return Left(NetworkFailure('Sin conexión'));
+
+        return Right(notification.toEntity());
+      } catch (e) {
+        final fallback = markReadFallbackFor(
+          isConnectionError: e is ConnectionException,
+          statusCode: e is ServerException ? e.statusCode : null,
+        );
+        switch (fallback) {
+          case MarkReadFallback.notFound:
+            return Left(ServerFailure('Notificación no encontrada'));
+          case MarkReadFallback.rejected:
+            // El servidor dijo que no: no se deja pendiente.
+            return Left(ServerFailure(
+                e is ServerException ? e.message : 'No se pudo marcar como leída'));
+          case MarkReadFallback.localAndQueue:
+            AppLogger.w('markAsRead sin confirmar ($e) - se marca en el equipo y se encola');
+            return _markAsReadLocallyAndQueue(id);
+        }
       }
     } catch (e) {
       AppLogger.e('Error general en markAsRead: $e');
       return Left(UnknownFailure('Error inesperado: $e'));
     }
+  }
+
+  /// Marca el aviso como leído en el equipo (Isar) y encola la subida.
+  /// Devuelve el aviso ya leído para que la pantalla y el contador cambien.
+  Future<Either<Failure, Notification>> _markAsReadLocallyAndQueue(
+    String id,
+  ) async {
+    Notification? marked;
+    try {
+      final isar = IsarDatabase.instance.database;
+      final existing = await isar.isarNotifications
+          .filter()
+          .serverIdEqualTo(id)
+          .findFirst();
+      if (existing != null) {
+        existing.markAsRead();
+        await isar.writeTxn(() => isar.isarNotifications.put(existing));
+        marked = existing.toEntity();
+      }
+    } catch (e) {
+      AppLogger.w('No se pudo marcar el aviso $id en el equipo: $e');
+    }
+    await _addMarkAsReadToSyncQueue(id);
+    return Right(marked ??
+        Notification(
+          id: id,
+          type: NotificationType.system,
+          title: 'Notificación',
+          message: '',
+          timestamp: DateTime.now(),
+          isRead: true,
+          priority: NotificationPriority.medium,
+        ));
   }
 
   /// Verificar si el ID corresponde a una notificación dinámica del dashboard

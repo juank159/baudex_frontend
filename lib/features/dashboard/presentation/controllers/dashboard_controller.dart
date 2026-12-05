@@ -24,6 +24,7 @@ import '../../data/datasources/dashboard_local_datasource.dart';
 import '../../data/datasources/profitability_cache.dart';
 import '../../data/models/dashboard_stats_model.dart';
 import '../../domain/services/dashboard_rules.dart';
+import '../../../notifications/domain/services/notification_read_rules.dart';
 import '../../../../features/subscriptions/presentation/controllers/subscription_controller.dart';
 import '../../domain/entities/dashboard_stats.dart';
 import '../../domain/entities/recent_activity.dart';
@@ -859,6 +860,11 @@ class DashboardController extends GetxController
 
   Future<void> markNotificationAsRead(String notificationId) async {
     if (!_isAlive) return;
+    // ¿Estaba sin leer en lo que muestra el panel? Solo entonces baja el
+    // contador (tocar dos veces el mismo aviso no lo descuenta dos veces).
+    final wasUnread =
+        _smartNotifications.any((n) => n.id == notificationId && n.isUnread) ||
+            _notifications.any((n) => n.id == notificationId && !n.isRead);
     final result = await _markNotificationAsReadUseCase(
       MarkDashboardNotificationAsReadParams(notificationId: notificationId),
     );
@@ -875,17 +881,20 @@ class DashboardController extends GetxController
       },
       (updatedNotification) {
         if (!_isAlive) return;
-        // Update local notification list
         final index = _notifications.indexWhere((n) => n.id == notificationId);
         if (index != -1) {
-          _notifications[index] = updatedNotification;
+          _notifications[index] = _notifications[index].copyWith(isRead: true);
         }
-
-        // Update unread count
-        _unreadNotificationsCount.value =
-            (_unreadNotificationsCount.value - 1)
-                .clamp(0, double.infinity)
-                .toInt();
+        final smartIndex =
+            _smartNotifications.indexWhere((n) => n.id == notificationId);
+        if (smartIndex != -1) {
+          _smartNotifications[smartIndex] = _smartNotifications[smartIndex]
+              .copyWith(status: NotificationStatus.read);
+        }
+        _unreadNotificationsCount.value = unreadCountAfterMarkingRead(
+          current: _unreadNotificationsCount.value,
+          wasUnread: wasUnread,
+        );
       },
     );
   }

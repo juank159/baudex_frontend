@@ -6,6 +6,8 @@ import 'package:baudex_desktop/features/dashboard/domain/usecases/get_unread_not
 import 'package:baudex_desktop/features/dashboard/domain/usecases/mark_notification_as_read_usecase.dart';
 import 'package:baudex_desktop/features/dashboard/domain/usecases/get_profitability_stats_usecase.dart';
 import 'package:get/get.dart';
+import '../../../notifications/data/notification_data_layer.dart';
+import '../../../notifications/domain/repositories/notification_repository.dart';
 import '../controllers/dashboard_controller.dart';
 import '../../domain/repositories/dashboard_repository.dart';
 import '../../data/repositories/dashboard_repository_impl.dart';
@@ -30,6 +32,10 @@ class DashboardBinding extends Bindings {
         remoteDataSource: Get.find<DashboardRemoteDataSource>(),
         localDataSource: Get.find<DashboardLocalDataSource>(),
         networkInfo: Get.find<NetworkInfo>(),
+        notificationRepository: () {
+          ensureNotificationDataLayer();
+          return Get.find<NotificationRepository>();
+        },
       ),
       fenix: true,
     );

@@ -4,12 +4,11 @@ import 'package:baudex_desktop/app/core/network/network_info.dart';
 import 'package:baudex_desktop/app/core/storage/secure_storage_service.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:get/get.dart';
+import '../../data/notification_data_layer.dart';
 
 // Notification Data Layer
 import '../../data/datasources/notification_remote_datasource.dart';
 import '../../data/datasources/notification_local_datasource.dart';
-import '../../data/datasources/notification_local_datasource_isar.dart';
-import '../../data/repositories/notification_repository_impl.dart';
 import '../../domain/repositories/notification_repository.dart';
 import '../../../../app/data/local/isar_database.dart';
 
@@ -85,34 +84,7 @@ SOLUCIÓN:
 
   /// Registrar capa de datos
   void _registerDataLayer() {
-
-    // Remote DataSource
-    if (!Get.isRegistered<NotificationRemoteDataSource>()) {
-      Get.lazyPut<NotificationRemoteDataSource>(
-        () => NotificationRemoteDataSourceImpl(dioClient: Get.find<DioClient>()),
-        fenix: true,
-      );
-    }
-
-    // Local DataSource - ISAR Implementation (offline-first)
-    if (!Get.isRegistered<NotificationLocalDataSource>()) {
-      Get.lazyPut<NotificationLocalDataSource>(
-        () => NotificationLocalDataSourceIsar(Get.find<IsarDatabase>()),
-        fenix: true,
-      );
-    }
-
-    // Repository
-    if (!Get.isRegistered<NotificationRepository>()) {
-      Get.lazyPut<NotificationRepository>(
-        () => NotificationRepositoryImpl(
-          remoteDataSource: Get.find<NotificationRemoteDataSource>(),
-          localDataSource: Get.find<NotificationLocalDataSource>(),
-          networkInfo: Get.find<NetworkInfo>(),
-        ),
-        fenix: true,
-      );
-    }
+    ensureNotificationDataLayer();
   }
 
   /// Registrar casos de uso

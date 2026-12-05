@@ -234,6 +234,8 @@ class NotificationsPanel extends GetView<DashboardController> {
             index: index,
             onTap: () {
               final n = displayNotifications[index];
+              // Tocarlo lo marca leído (con o sin internet) y baja el contador.
+              if (n.isUnread) controller.markNotificationAsRead(n.id);
               // Stock bajo / agotado: a Productos con el filtro puesto.
               if (notificationOpensLowStock(
                 type: n.type.value,

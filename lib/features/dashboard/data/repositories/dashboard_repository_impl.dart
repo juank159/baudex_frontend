@@ -7,6 +7,7 @@ import '../../domain/entities/dashboard_stats.dart';
 import '../../domain/entities/recent_activity.dart';
 import '../../domain/entities/notification.dart';
 import '../../domain/repositories/dashboard_repository.dart';
+import '../../../notifications/domain/repositories/notification_repository.dart';
 import '../datasources/dashboard_remote_datasource.dart';
 import '../datasources/dashboard_local_datasource.dart';
 
@@ -15,10 +16,16 @@ class DashboardRepositoryImpl implements DashboardRepository {
   final DashboardLocalDataSource localDataSource;
   final NetworkInfo networkInfo;
 
+  /// Repositorio de avisos (pantalla Notificaciones): marcar leído va por
+  /// él para que funcione igual con y sin internet (se marca en el equipo y
+  /// sube por la cola). Se resuelve al usarlo.
+  final NotificationRepository Function()? notificationRepository;
+
   DashboardRepositoryImpl({
     required this.remoteDataSource,
     required this.localDataSource,
     required this.networkInfo,
+    this.notificationRepository,
   });
 
   @override
@@ -194,6 +201,10 @@ class DashboardRepositoryImpl implements DashboardRepository {
 
   @override
   Future<Either<Failure, Notification>> markNotificationAsRead(String notificationId) async {
+    final resolve = notificationRepository;
+    if (resolve != null) {
+      return resolve().markAsRead(notificationId);
+    }
     if (await networkInfo.isConnected) {
       try {
         final updatedNotification = await remoteDataSource.markNotificationAsRead(notificationId);

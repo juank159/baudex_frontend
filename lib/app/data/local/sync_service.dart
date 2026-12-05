@@ -157,6 +157,7 @@ import '../../../features/auth/data/models/update_profile_request_model.dart';
 // Notifications
 import '../../../features/notifications/data/datasources/notification_remote_datasource.dart';
 import '../../../features/notifications/data/datasources/notification_local_datasource.dart';
+import '../../../features/notifications/data/notification_data_layer.dart';
 
 // User Preferences
 import '../../../features/settings/data/datasources/user_preferences_remote_datasource.dart';
@@ -9548,13 +9549,14 @@ class SyncService extends GetxService {
         return; // No sincronizar con el servidor
       }
 
-      // Para notificaciones normales, verificar que los datasources estén disponibles
+      // Para notificaciones normales, asegurar que los datasources existan.
+      // Antes, si no se había abierto la pantalla Notificaciones, la
+      // operación se daba por subida sin enviarla (el "leído" se perdía).
+      ensureNotificationDataLayer();
       if (!Get.isRegistered<NotificationRemoteDataSource>()) {
-        AppLogger.w(
-          'NotificationRemoteDataSource no registrado - saltando sincronización',
-          tag: 'SYNC',
+        throw Exception(
+          'Capa de avisos no disponible aún - se reintentará',
         );
-        return;
       }
 
       final NotificationRemoteDataSource remoteDataSource =
