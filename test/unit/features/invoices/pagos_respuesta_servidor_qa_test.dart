@@ -105,6 +105,18 @@ class _Server {
   final seenKeys = <String>{};
   int _p = 0;
 
+  /// Como el servidor real (IdempotencyInterceptor): misma clave
+  /// `Idempotency-Key` → devuelve lo ya procesado, sin repetirlo.
+  final idemCache = <String, Object>{};
+
+  /// Claves `Idempotency-Key` recibidas en cada POST de pago múltiple.
+  final multipleKeys = <String>[];
+
+  /// Mientras sea true, el pago múltiple SÍ se guarda pero la respuesta no
+  /// se puede leer: reproduce lo que veía la app vieja (y deja la operación
+  /// trabada en la cola).
+  bool unreadableMultiple = false;
+
   int get port => _http.port;
   String get baseUrl => 'http://127.0.0.1:$port/api';
 
@@ -191,20 +203,47 @@ class _Server {
           });
         }
         final multiple = seg.length == 6 && seg[5] == 'multiple';
-        final items = multiple
-            ? (body['payments'] as List).cast<Map<String, dynamic>>()
-            : [body];
-        final (before, after, created) = _pay(id, items);
-        final invoice = resp == _Resp.old ? before : after;
-        if (!multiple) return reply(200, {'success': true, 'data': invoice});
-        // Forma REAL del servidor: SmartResponseInterceptor la envuelve.
+        final idemKey = req.headers.value('idempotency-key');
+        if (multiple && idemKey != null) multipleKeys.add(idemKey);
+        Object? out = idemKey == null ? null : idemCache[idemKey];
+        if (out == null) {
+          final items = multiple
+              ? (body['payments'] as List).cast<Map<String, dynamic>>()
+              : [body];
+          final (before, after, created) = _pay(id, items);
+          final invoice = resp == _Resp.old ? before : after;
+          out = !multiple
+              ? {'success': true, 'data': invoice}
+              // Forma REAL del servidor: SmartResponseInterceptor la envuelve.
+              : {
+                  'success': true,
+                  'data': {
+                    'invoice': invoice,
+                    'payments': created,
+                    'remainingBalance': after['balanceDue'],
+                    'creditCreated': false,
+                  },
+                  'timestamp': _at,
+                };
+          if (idemKey != null) idemCache[idemKey] = out;
+        }
+        if (multiple && unreadableMultiple) {
+          return reply(200, {'success': true, 'data': <String, dynamic>{}});
+        }
+        return reply(200, out);
+      }
+      if (req.method == 'POST' && seg.length == 5 && seg[4] == 'apply-balance') {
+        final amount = (body['amount'] as num?) ?? 0;
+        final (before, after, _) = _pay(id, [
+          {'amount': amount, 'paymentMethod': 'client_balance'}
+        ]);
         return reply(200, {
           'success': true,
           'data': {
-            'invoice': invoice,
-            'payments': created,
-            'remainingBalance': after['balanceDue'],
-            'creditCreated': false,
+            'invoice': resp == _Resp.old ? before : after,
+            'balanceUsed': amount,
+            'remainingBalance': 0,
+            'remainingDebt': after['balanceDue'],
           },
           'timestamp': _at,
         });
@@ -438,7 +477,25 @@ void main() {
         final err = res.fold((f) => f.message, (_) => null);
         print('ONLINE pago múltiple [${r.name}] resultado=${err ?? 'ok'} | servidor pagado=${server.db[id]!['paidAmount']} | Isar: ${_fmt(i)}');
         expect(server.db[id]!['paidAmount'], 5000);
-        // Lo que pase aquí se documenta (ver informe): se registra, no se exige.
+        expect(err, isNull, reason: 'el servidor lo guardó: la app no debe decir "Error inesperado"');
+        if (r == _Resp.fresh) {
+          expect(i.paidAmount, 5000, reason: 'nueva: correcto, sin doble conteo');
+          expect(i.balanceDue, 5000);
+          expect(i.status.name, 'partiallyPaid');
+          expect(res.fold((_) => null, (v) => v.paymentsCreated), 2);
+        }
+      });
+
+      test('aplicar saldo a favor 2.000 — respuesta ${r.name} (forma real envuelta)', () async {
+        server.resp = r;
+        final id = await _seedInvoice(server);
+        final ds = InvoiceRemoteDataSourceImpl(dioClient: _Client(server.baseUrl, _Storage()));
+        final res = await ds.applyClientBalance(id, amount: 2000);
+        expect(server.db[id]!['paidAmount'], 2000);
+        expect(res.balanceUsed, 2000);
+        expect(res.remainingDebt, 8000);
+        // Lo que la pantalla copia tal cual (sin sumar nada encima).
+        expect(res.invoice.paidAmount, r == _Resp.fresh ? 2000 : 0);
       });
     }
   });
@@ -525,6 +582,16 @@ void main() {
             'servidor pagado=${server.db[id]!['paidAmount']} pagos=${(server.db[id]!['payments'] as List).length} | '
             'ops=${ops.map((o) => '${o.status.name} retries=${o.retryCount} err=${o.error}').toList()} | '
             'llamadas=${server.calls.where((c) => c.contains(id)).length}');
+        expect(ops.every((o) => o.status == SyncStatus.completed), isTrue,
+            reason: 'ya no queda pendiente para siempre');
+        expect(server.db[id]!['paidAmount'], 5000, reason: 'subió UNA vez');
+        expect((server.db[id]!['payments'] as List).length, 2);
+        expect(i.isSynced, isTrue);
+        if (r == _Resp.fresh) {
+          expect(i.paidAmount, 5000, reason: 'nueva: correcto y sin doble conteo');
+          expect(IsarInvoice.decodePayments(i.paymentsJson), hasLength(2));
+          expect(i.status.name, 'partiallyPaid');
+        }
       });
 
       test('confirmar sin internet y luego cola — respuesta ${r.name}', () async {
@@ -543,6 +610,46 @@ void main() {
         expect(i.status.name, r == _Resp.old ? 'draft' : 'pending');
       });
     }
+
+    for (final expired in [false, true])
+    test('pago múltiple YA trabado en la cola (app vieja): al actualizar se completa solo y sin duplicar'
+        '${expired ? ' — clave del servidor ya vencida (>14 días): lo frenan las claves por pago' : ''}', () async {
+      server.resp = _Resp.fresh;
+      server.multipleKeys.clear();
+      final id = await _seedInvoice(server);
+      // App vieja: el servidor lo guarda pero la app no entiende la respuesta.
+      server.unreadableMultiple = true;
+      final res = await offline.addMultiplePayments(invoiceId: id, payments: const [
+        PaymentItemData(amount: 3000, paymentMethod: PaymentMethod.cash),
+        PaymentItemData(amount: 2000, paymentMethod: PaymentMethod.bankTransfer, bankAccountId: _bank),
+      ]);
+      expect(res.isRight(), isTrue);
+      await drain();
+      var ops = await invoiceOps();
+      expect(ops.single.status, isNot(SyncStatus.completed), reason: 'trabada como en los equipos');
+      expect(ops.single.retryCount, greaterThan(0));
+      expect(server.db[id]!['paidAmount'], 5000, reason: 'el servidor ya lo tenía');
+      final stuckAttempts = server.multipleKeys.length;
+
+      // Llega la versión nueva (la respuesta se lee bien).
+      server.unreadableMultiple = false;
+      if (expired) server.idemCache.clear();
+      await drain();
+      ops = await invoiceOps();
+      final i = await _isarInv(isar, id);
+      print('COLA trabada→actualizada intentos=${server.multipleKeys.length} (trabada=$stuckAttempts) '
+          'claves distintas=${server.multipleKeys.toSet().length} | servidor pagado=${server.db[id]!['paidAmount']} '
+          'pagos=${(server.db[id]!['payments'] as List).length} | Isar: ${_fmt(i)}');
+      expect(ops.single.status, SyncStatus.completed);
+      expect(server.multipleKeys.length, greaterThan(stuckAttempts));
+      expect(server.multipleKeys.toSet(), hasLength(1),
+          reason: 'cada reintento usa la MISMA clave de idempotencia');
+      expect(server.db[id]!['paidAmount'], 5000, reason: 'no se duplicó');
+      expect((server.db[id]!['payments'] as List).length, 2);
+      expect(i.paidAmount, 5000);
+      expect(i.isSynced, isTrue);
+      expect(i.status.name, 'partiallyPaid');
+    });
 
     test('3. confirmar encolado y otro equipo ya lo confirmó (400 borrador): se da por hecho', () async {
       final id = await _seedInvoice(server, status: 'draft');

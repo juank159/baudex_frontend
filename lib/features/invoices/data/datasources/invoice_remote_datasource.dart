@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import '../../../../app/core/network/api_interceptor.dart';
 import '../../../../app/core/network/dio_client.dart';
 import '../../../../app/core/errors/exceptions.dart';
+import '../../../../app/core/utils/tolerant_json.dart';
 import '../../domain/repositories/invoice_repository.dart';
 
 // Imports específicos para evitar conflictos
@@ -64,7 +65,10 @@ class ApplyBalanceResultModel {
     required this.remainingDebt,
   });
 
-  factory ApplyBalanceResultModel.fromJson(Map<String, dynamic> json) {
+  /// Acepta la respuesta tal como llega del servidor (`{success, data:{...}}`)
+  /// o ya desenvuelta (`{invoice, balanceUsed, ...}`).
+  factory ApplyBalanceResultModel.fromJson(Map<String, dynamic> raw) {
+    final json = unwrapResultBody(raw, 'invoice');
     return ApplyBalanceResultModel(
       invoice: InvoiceModel.fromJson(json['invoice'] as Map<String, dynamic>),
       balanceUsed: (json['balanceUsed'] as num?)?.toDouble() ?? 0,
@@ -611,7 +615,8 @@ class InvoiceRemoteDataSourceImpl implements InvoiceRemoteDataSource {
       if (response.statusCode == 200) {
         final responseData = response.data;
         if (responseData is Map<String, dynamic>) {
-          return InvoiceModel.fromJson(responseData);
+          // El servidor la envuelve en {success, data}.
+          return InvoiceModel.fromJson(unwrapResultBody(responseData, 'id'));
         }
         throw ServerException('Respuesta inválida del servidor');
       } else {

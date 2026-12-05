@@ -1,4 +1,5 @@
 // lib/features/invoices/data/models/multi_payment_result_model.dart
+import '../../../../app/core/utils/tolerant_json.dart';
 import 'invoice_model.dart';
 import 'invoice_payment_model.dart';
 import '../../domain/entities/invoice.dart';
@@ -18,7 +19,10 @@ class MultiPaymentResultModel {
     required this.creditCreated,
   });
 
-  factory MultiPaymentResultModel.fromJson(Map<String, dynamic> json) {
+  /// Acepta la respuesta tal como llega del servidor (`{success, data:{...}}`,
+  /// a veces envuelta dos veces) o ya desenvuelta (`{invoice, payments, ...}`).
+  factory MultiPaymentResultModel.fromJson(Map<String, dynamic> raw) {
+    final json = unwrapResultBody(raw, 'invoice');
     return MultiPaymentResultModel(
       invoice: InvoiceModel.fromJson(json['invoice'] as Map<String, dynamic>),
       payments: (json['payments'] as List<dynamic>?)

@@ -171,3 +171,16 @@ Object? unwrapData(Object? body, {bool Function(Map<dynamic, dynamic>)? looksLik
   }
   return current;
 }
+
+/// El resultado de una operación (p. ej. `{invoice, payments, ...}`) dentro
+/// de las envolturas `{success, data}` del servidor. [marker] es un campo que
+/// solo tiene el resultado: si el cuerpo ya lo trae en la raíz se usa tal
+/// cual (forma sin envolver). Si no se encuentra, devuelve el cuerpo
+/// original para que el que lo lee falle como antes.
+Map<String, dynamic> unwrapResultBody(Map<String, dynamic> body, String marker) {
+  final data = unwrapData(body, looksLikeIt: (m) => m.containsKey(marker));
+  if (data is Map) {
+    return {for (final e in data.entries) e.key.toString(): e.value};
+  }
+  return body;
+}

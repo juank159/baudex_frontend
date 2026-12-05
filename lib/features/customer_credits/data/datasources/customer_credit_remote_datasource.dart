@@ -3,6 +3,7 @@
 import 'package:dio/dio.dart';
 import '../../../../app/core/network/dio_client.dart';
 import '../../../../app/core/errors/exceptions.dart';
+import '../../../../app/core/utils/tolerant_json.dart';
 import '../models/customer_credit_model.dart';
 
 /// Contrato para el datasource remoto de créditos de clientes
@@ -496,7 +497,9 @@ class CustomerCreditRemoteDataSourceImpl implements CustomerCreditRemoteDataSour
       );
 
       if (response.statusCode == 200) {
-        return ClientBalanceModel.fromJson(response.data);
+        // El servidor la envuelve en {success, data}.
+        return ClientBalanceModel.fromJson(
+            unwrapResultBody(response.data as Map<String, dynamic>, 'balance'));
       } else {
         throw _handleErrorResponse(response);
       }
@@ -517,7 +520,9 @@ class CustomerCreditRemoteDataSourceImpl implements CustomerCreditRemoteDataSour
       );
 
       if (response.statusCode == 200) {
-        return ClientBalanceModel.fromJson(response.data);
+        // El servidor la envuelve en {success, data}.
+        return ClientBalanceModel.fromJson(
+            unwrapResultBody(response.data as Map<String, dynamic>, 'balance'));
       } else {
         throw _handleErrorResponse(response);
       }
@@ -538,7 +543,9 @@ class CustomerCreditRemoteDataSourceImpl implements CustomerCreditRemoteDataSour
       );
 
       if (response.statusCode == 200) {
-        return ClientBalanceModel.fromJson(response.data);
+        // El servidor la envuelve en {success, data}.
+        return ClientBalanceModel.fromJson(
+            unwrapResultBody(response.data as Map<String, dynamic>, 'balance'));
       } else {
         throw _handleErrorResponse(response);
       }
@@ -559,7 +566,9 @@ class CustomerCreditRemoteDataSourceImpl implements CustomerCreditRemoteDataSour
       );
 
       if (response.statusCode == 200) {
-        return ClientBalanceModel.fromJson(response.data);
+        // El servidor la envuelve en {success, data}.
+        return ClientBalanceModel.fromJson(
+            unwrapResultBody(response.data as Map<String, dynamic>, 'balance'));
       } else {
         throw _handleErrorResponse(response);
       }
