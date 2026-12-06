@@ -87,7 +87,7 @@ jobs:
         shell: pwsh
         run: |
           $c = @(
-            'SERVER_IP=baudex.baudity.tech',
+            'SERVER_IP=baudex.baudity.com',
             'SERVER_PORT=443',
             'APP_ENV=production',
             'API_TIMEOUT=30000',
@@ -496,7 +496,7 @@ jobs:
         shell: pwsh
         run: |
           $c = @(
-            'SERVER_IP=baudex.baudity.tech',
+            'SERVER_IP=baudex.baudity.com',
             'SERVER_PORT=443',
             'APP_ENV=production',
             'API_TIMEOUT=30000',
@@ -564,7 +564,7 @@ jobs:
         shell: pwsh
         run: |
           $c = @(
-            'SERVER_IP=baudex.baudity.tech',
+            'SERVER_IP=baudex.baudity.com',
             'SERVER_PORT=443',
             'APP_ENV=production',
             'API_TIMEOUT=30000',
@@ -659,7 +659,7 @@ jobs:
         shell: pwsh
         run: |
           $c = @(
-            'SERVER_IP=baudex.baudity.tech',
+            'SERVER_IP=baudex.baudity.com',
             'SERVER_PORT=443',
             'APP_ENV=production',
             'API_TIMEOUT=30000',
@@ -799,7 +799,7 @@ jobs:
         shell: pwsh
         run: |
           $c = @(
-            'SERVER_IP=baudex.baudity.tech',
+            'SERVER_IP=baudex.baudity.com',
             'SERVER_PORT=443',
             'APP_ENV=production',
             'API_TIMEOUT=30000',
@@ -817,7 +817,7 @@ jobs:
         run: |
           $fa = @('build', 'windows', '--release', '--dart-define=FLAVOR=production')
           if ($env:OPS_KEY) {
-            $fa += '--dart-define=OPS_URL=https://ops.baudity.tech'
+            $fa += '--dart-define=OPS_URL=https://ops.baudity.com'
             $fa += "--dart-define=OPS_KEY=$env:OPS_KEY"
             Write-Host 'Ops API: activada'
           } else {
