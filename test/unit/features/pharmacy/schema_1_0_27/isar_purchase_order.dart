@@ -327,6 +327,9 @@ class IsarPurchaseOrder {
         return IsarPurchaseOrderStatus.received;
       case PurchaseOrderStatus.cancelled:
         return IsarPurchaseOrderStatus.cancelled;
+      // Agregado después de 1.0.27 (se guarda por nombre, al final).
+      case PurchaseOrderStatus.closed:
+        return IsarPurchaseOrderStatus.closed;
     }
   }
 
@@ -348,6 +351,8 @@ class IsarPurchaseOrder {
         return PurchaseOrderStatus.received;
       case IsarPurchaseOrderStatus.cancelled:
         return PurchaseOrderStatus.cancelled;
+      case IsarPurchaseOrderStatus.closed:
+        return PurchaseOrderStatus.closed;
     }
   }
 
