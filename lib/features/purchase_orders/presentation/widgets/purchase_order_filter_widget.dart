@@ -907,7 +907,7 @@ class PurchaseOrderFilterWidget extends GetView<PurchaseOrdersController> {
       case PurchaseOrderStatus.cancelled:
         return Colors.grey;
       case PurchaseOrderStatus.closed:
-        return Colors.blueGrey;
+        return ElegantLightTheme.closedSlate;
     }
   }
 

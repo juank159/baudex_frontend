@@ -114,8 +114,14 @@ class _SmartWorkflowWidgetState extends State<SmartWorkflowWidget>
         return _buildReceivedActions();
       case PurchaseOrderStatus.cancelled:
         return _buildCancelledActions();
+      case PurchaseOrderStatus.closed:
+        return _buildInfoCard(
+          'Orden cerrada',
+          'Esta orden ya terminó; no admite más cambios',
+          Icons.lock_outline,
+          ElegantLightTheme.closedSlate,
+        );
       case PurchaseOrderStatus.rejected:
-      default:
         return _buildDefaultActions();
     }
   }

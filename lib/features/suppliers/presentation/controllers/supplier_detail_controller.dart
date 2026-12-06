@@ -11,6 +11,7 @@ import '../../../../app/core/network/network_info.dart';
 import '../../../../app/core/utils/tolerant_json.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../../../app/core/theme/futuristic_notifications.dart';
 import '../../../../app/core/mixins/sync_auto_refresh_mixin.dart';
 import '../../../../app/core/utils/formatters.dart';
 import '../../domain/entities/supplier.dart';
@@ -446,15 +447,10 @@ class SupplierDetailController extends GetxController with SyncAutoRefreshMixin 
   // equipo (no hay cómo abrirlos): se quitaron los botones que solo decían
   // "próximamente".
 
-  void copyToClipboard(String text) {
+  /// Copia un dato de contacto y avisa cuál ("El teléfono quedó copiado").
+  void copyToClipboard(String text, {String label = 'El dato'}) {
     Clipboard.setData(ClipboardData(text: text));
-    Get.snackbar(
-      'Copiado',
-      'Texto copiado al portapapeles',
-      snackPosition: SnackPosition.TOP,
-      backgroundColor: Colors.blue.shade100,
-      colorText: Colors.blue.shade800,
-    );
+    FuturisticNotifications.showSuccess('Copiado', '$label quedó copiado');
   }
 
   // ==================== COMPUTED PROPERTIES ====================
@@ -502,24 +498,24 @@ class SupplierDetailController extends GetxController with SyncAutoRefreshMixin 
         },
       if (supplier.value!.hasEmail)
         {
-          'label': 'Email',
+          'label': 'Correo',
           'value': supplier.value!.email,
           'icon': Icons.email,
-          'action': () => copyToClipboard(supplier.value!.email!),
+          'action': () => copyToClipboard(supplier.value!.email!, label: 'El correo'),
         },
       if (supplier.value!.hasPhone)
         {
           'label': 'Teléfono',
           'value': supplier.value!.phone,
           'icon': Icons.phone,
-          'action': () => copyToClipboard(supplier.value!.phone!),
+          'action': () => copyToClipboard(supplier.value!.phone!, label: 'El teléfono'),
         },
       if (supplier.value!.hasMobile)
         {
           'label': 'Móvil',
           'value': supplier.value!.mobile,
           'icon': Icons.smartphone,
-          'action': () => copyToClipboard(supplier.value!.mobile!),
+          'action': () => copyToClipboard(supplier.value!.mobile!, label: 'El celular'),
         },
       {
         'label': 'Moneda',

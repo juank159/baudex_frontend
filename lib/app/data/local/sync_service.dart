@@ -22,6 +22,8 @@ import 'sync_failure_policy.dart';
 import 'sync_lock.dart';
 import '../../../features/auth/presentation/controllers/auth_controller.dart';
 import '../../core/errors/exceptions.dart';
+import '../../core/errors/server_rejection.dart';
+import '../../core/theme/futuristic_notifications.dart';
 import '../../core/services/business_profile_service.dart';
 import '../../../features/cash_register/data/datasources/cash_register_remote_datasource.dart';
 import '../../../features/cash_register/presentation/controllers/cash_register_controller.dart';
@@ -1988,6 +1990,32 @@ class SyncService extends GetxService {
   /// puede ser un registro DISTINTO con el mismo dato único (documento, SKU,
   /// número). La operación se cierra, pero el usuario debe saberlo para
   /// revisar que no haya quedado un duplicado o un dato sin subir.
+  /// Vuelve a mostrar en el equipo una orden cuyo borrado el servidor no
+  /// pudo hacer.
+  Future<void> _restoreDeletedPurchaseOrder(String serverId) async {
+    try {
+      final isar = IsarDatabase.instance.database;
+      final po = await isar.isarPurchaseOrders
+          .filter()
+          .serverIdEqualTo(serverId)
+          .findFirst();
+      if (po != null) {
+        po.deletedAt = null;
+        po.markAsSynced();
+        await isar.writeTxn(() => isar.isarPurchaseOrders.put(po));
+      }
+    } catch (_) {}
+  }
+
+  void _notifyPurchaseOrderDeleteNotSupported() {
+    try {
+      FuturisticNotifications.showWarning(
+        'La orden no se eliminó',
+        purchaseOrderDeleteNeedsServerUpdate,
+      );
+    } catch (_) {}
+  }
+
   void _notifyAlreadyOnServer(SyncOperation operation, Object error) {
     if (!_rejectionNotifiedOps.add(operation.id)) return;
     _logEventSafe(
@@ -5416,7 +5444,11 @@ class SyncService extends GetxService {
           break;
       }
     } catch (e) {
-      if (e is ServerException && e.statusCode == 409) {
+      // 409 = "ya existe" solo al CREAR. Al editar o eliminar (p. ej. tiene
+      // órdenes abiertas) es un rechazo: se conserva y se avisa.
+      if (e is ServerException &&
+          e.statusCode == 409 &&
+          operation.operationType == SyncOperationType.create) {
         AppLogger.w(
           'Proveedor ya existe en servidor - marcando como completado',
           tag: 'SYNC',
@@ -8168,12 +8200,28 @@ class SyncService extends GetxService {
             'Eliminando orden de compra en servidor: ${operation.entityId}',
             tag: 'SYNC',
           );
-          await remoteDataSource.deletePurchaseOrder(operation.entityId);
+          try {
+            await remoteDataSource.deletePurchaseOrder(operation.entityId);
+          } on ServerException catch (e) {
+            // Servidor viejo sin la ruta DELETE: la orden sigue viva allá.
+            // Se restaura en el equipo y se descarta la operación con aviso
+            // (antes quedaba "requiere atención" para siempre).
+            if (isMissingDeleteRoute(e.statusCode, e.message)) {
+              await _restoreDeletedPurchaseOrder(operation.entityId);
+              _notifyPurchaseOrderDeleteNotSupported();
+              return;
+            }
+            rethrow;
+          }
           AppLogger.i('Orden de compra eliminada en servidor', tag: 'SYNC');
           break;
       }
     } catch (e) {
-      if (e is ServerException && e.statusCode == 409) {
+      // 409 = "ya existe" solo al CREAR. Al editar o eliminar es un rechazo
+      // (p. ej. "solo se eliminan borradores"): se conserva y se avisa.
+      if (e is ServerException &&
+          e.statusCode == 409 &&
+          operation.operationType == SyncOperationType.create) {
         AppLogger.w(
           'Orden de compra ya existe en servidor - marcando como completado',
           tag: 'SYNC',

@@ -89,6 +89,13 @@ class ElegantLightTheme {
     colors: [Color(0xFF3B82F6), Color(0xFF2563EB)],
   );
 
+  /// Algo terminado que ya no admite cambios (p. ej. orden "Cerrada"):
+  /// un solo color en toda la app.
+  static const Color closedSlate = Color(0xFF475569); // Slate 600
+  static const LinearGradient closedGradient = LinearGradient(
+    colors: [Color(0xFF64748B), Color(0xFF475569)],
+  );
+
   // Sombras elegantes para tema claro
   // En tema liviano (ver `performance_mode.dart`) las sombras difusas
   // —lo más caro de pintar después de los desenfoques— se cambian por una

@@ -13,13 +13,22 @@ library;
 ///
 /// [replacesId] sirve cuando el registro cambió de id (p. ej. una orden
 /// creada sin internet que ya subió): se reemplaza la versión vieja.
+///
+/// [keep] es el filtro o búsqueda activos de la lista: si el registro no lo
+/// cumple, no entra (y si estaba, sale: p. ej. se editó y ya no cumple).
 List<T> upsertFirst<T>(
   List<T> list,
   T item,
   String Function(T) idOf, {
   String? replacesId,
+  bool Function(T)? keep,
 }) {
   final id = idOf(item);
+  if (keep != null && !keep(item)) {
+    return list
+        .where((e) => idOf(e) != id && (replacesId == null || idOf(e) != replacesId))
+        .toList();
+  }
   final result = List<T>.of(list);
   var index = result.indexWhere((e) => idOf(e) == id);
   if (index < 0 && replacesId != null && replacesId != id) {
@@ -34,6 +43,33 @@ List<T> upsertFirst<T>(
     return result;
   }
   return [item, ...result];
+}
+
+/// Agrega una página nueva sin repetir lo que ya se ve. Tras crear un
+/// registro (que se mostró arriba) el servidor corre una posición todo lo
+/// demás, y la página siguiente traía de nuevo el último de la anterior.
+List<T> appendPageUnique<T>(
+    List<T> list, Iterable<T> page, String Function(T) idOf) {
+  final seen = list.map(idOf).toSet();
+  final result = List<T>.of(list);
+  for (final item in page) {
+    if (seen.add(idOf(item))) result.add(item);
+  }
+  return result;
+}
+
+/// Desde qué página hay que volver a pedir para no saltarse registros tras
+/// eliminar [removed] de la lista (el servidor corre todo hacia atrás). Se
+/// pide desde ahí hasta [nextPage] y se agrega sin repetir.
+int firstPageToFetch({
+  required int nextPage,
+  required int removed,
+  required int limit,
+}) {
+  if (removed <= 0 || limit <= 0) return nextPage;
+  final back = (removed + limit - 1) ~/ limit;
+  final first = nextPage - back;
+  return first < 1 ? 1 : first;
 }
 
 /// Devuelve una lista nueva sin el registro [id].

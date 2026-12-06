@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:isar/isar.dart';
 import '../../../../app/core/errors/exceptions.dart';
 import '../../../../app/core/errors/failures.dart';
+import '../../../../app/core/errors/server_rejection.dart';
 import '../../../../app/core/models/paginated_result.dart';
 import '../../../../app/core/network/network_info.dart';
 import '../../../../app/core/services/business_profile_service.dart';
@@ -407,9 +408,61 @@ class PurchaseOrderRepositoryImpl implements PurchaseOrderRepository {
 
   @override
   Future<Either<Failure, void>> deletePurchaseOrder(String id) async {
-    // Siempre offline-first: eliminar localmente y retornar inmediatamente.
-    // El SyncService se encarga de enviar al servidor en background.
-    return _deletePurchaseOrderOffline(id);
+    // Creada sin internet y aún sin subir: solo existe en el equipo.
+    if (id.startsWith('po_offline_') || !await networkInfo.isConnected) {
+      return _deletePurchaseOrderOffline(id);
+    }
+    // Con internet: primero el servidor, y del equipo solo si él la borró.
+    // Antes se borraba del equipo y se encolaba; contra un servidor sin la
+    // ruta DELETE quedaba "requiere atención" para siempre y la orden seguía
+    // viva allá.
+    try {
+      await remoteDataSource.deletePurchaseOrder(id);
+      await _markDeletedLocally(id);
+      return const Right(null);
+    } on ServerException catch (e) {
+      if (isMissingDeleteRoute(e.statusCode, e.message)) {
+        return const Left(BusinessRuleFailure(purchaseOrderDeleteNeedsServerUpdate));
+      }
+      if (e.statusCode == 404) {
+        // Ya no existe en el servidor: queda confirmada.
+        await _markDeletedLocally(id);
+        return const Right(null);
+      }
+      if (isServerRejection(e.statusCode)) {
+        // 409 (no es borrador), 403 (sin permiso), 422…: se muestra el motivo.
+        return Left(BusinessRuleFailure(reasonForUser(e.message,
+            fallback: 'El servidor no permitió eliminar la orden.')));
+      }
+      return _deletePurchaseOrderOffline(id);
+    } catch (_) {
+      // Sin respuesta (red caída a mitad): se encola como sin internet.
+      return _deletePurchaseOrderOffline(id);
+    }
+  }
+
+  /// La orden queda eliminada en el equipo (borrado suave: se puede
+  /// restaurar si el servidor no la acepta al sincronizar).
+  Future<void> _markDeletedLocally(String id, {bool synced = true}) async {
+    try {
+      await localDataSource.removeCachedPurchaseOrder(id);
+    } catch (_) {}
+    try {
+      final isar = IsarDatabase.instance.database;
+      final po = await isar.isarPurchaseOrders
+          .filter()
+          .serverIdEqualTo(id)
+          .findFirst();
+      if (po != null) {
+        po.deletedAt = DateTime.now();
+        if (synced) {
+          po.markAsSynced();
+        } else {
+          po.markAsUnsynced();
+        }
+        await isar.writeTxn(() => isar.isarPurchaseOrders.put(po));
+      }
+    } catch (_) {}
   }
 
   /// Rechazo del servidor por regla de negocio (400-499, salvo 408/429 que
@@ -1265,8 +1318,9 @@ class PurchaseOrderRepositoryImpl implements PurchaseOrderRepository {
   /// Delete purchase order offline (used as fallback when server fails or no connection)
   Future<Either<Failure, void>> _deletePurchaseOrderOffline(String id) async {
     try {
-      // Remove from cache
-      await localDataSource.removeCachedPurchaseOrder(id);
+      // Borrado suave en el equipo (si el servidor no lo acepta al
+      // sincronizar, la orden se restaura).
+      await _markDeletedLocally(id, synced: false);
 
       // Add to sync queue
       try {

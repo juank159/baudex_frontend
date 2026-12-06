@@ -448,12 +448,7 @@ class _FloatingActionMenuState extends State<FloatingActionMenu>
             'gradient': ElegantLightTheme.infoGradient,
             'action': 'view_batches',
           },
-          {
-            'title': 'Duplicar',
-            'icon': Icons.copy,
-            'gradient': ElegantLightTheme.warningGradient,
-            'action': 'duplicate',
-          },
+          // "Duplicar" se quitó: solo decía "próximamente".
         ]);
         break;
 

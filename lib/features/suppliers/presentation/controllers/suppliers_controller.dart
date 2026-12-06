@@ -204,22 +204,7 @@ class SuppliersController extends GetxController
       if (showLoading) isLoading.value = true;
       error.value = '';
 
-      final params = SupplierQueryParams(
-        page: currentPage.value,
-        limit: pageSize,
-        search: searchQuery.value.isNotEmpty ? searchQuery.value : null,
-        status: statusFilter.value,
-        documentType: documentTypeFilter.value,
-        currency: currencyFilter.value.isNotEmpty ? currencyFilter.value : null,
-        hasEmail: hasEmailFilter.value ? true : null,
-        hasPhone: hasPhoneFilter.value ? true : null,
-        hasCreditLimit: hasCreditLimitFilter.value ? true : null,
-        hasDiscount: hasDiscountFilter.value ? true : null,
-        sortBy: sortBy.value,
-        sortOrder: sortOrder.value,
-      );
-
-      final result = await getSuppliersUseCase(params);
+      final result = await getSuppliersUseCase(_queryParams(currentPage.value));
 
       result.fold(
         (failure) {
@@ -235,8 +220,13 @@ class SuppliersController extends GetxController
         (paginatedResult) {
           if (currentPage.value == 1) {
             suppliers.value = paginatedResult.data;
+            _removedSincePageOne = 0;
+            _serverLimit = paginatedResult.meta!.limit;
           } else {
-            suppliers.addAll(paginatedResult.data);
+            // Sin repetir lo que ya se ve (tras crear, el servidor corre
+            // todo una posición y la página traía el último de nuevo).
+            suppliers.assignAll(appendPageUnique<Supplier>(
+                suppliers, paginatedResult.data, (s) => s.id));
           }
 
           // Actualizar metadatos de paginación
@@ -322,9 +312,68 @@ class SuppliersController extends GetxController
   Future<void> loadNextPage() async {
     if (!isLoadingMore.value && hasNextPage.value) {
       isLoadingMore.value = true;
-      currentPage.value++;
+      final next = currentPage.value + 1;
+      // Tras eliminar, el servidor corrió todo hacia atrás: se vuelve a
+      // pedir lo necesario para no saltarse ningún proveedor.
+      final first = firstPageToFetch(
+          nextPage: next, removed: _removedSincePageOne, limit: _serverLimit);
+      for (var p = first; p < next; p++) {
+        final r = await getSuppliersUseCase(_queryParams(p));
+        r.fold((_) {}, (page) {
+          suppliers.assignAll(
+              appendPageUnique<Supplier>(suppliers, page.data, (s) => s.id));
+        });
+      }
+      _removedSincePageOne = 0;
+      currentPage.value = next;
       await loadSuppliers(showLoading: false);
     }
+  }
+
+  SupplierQueryParams _queryParams(int page) => SupplierQueryParams(
+        page: page,
+        limit: pageSize,
+        search: searchQuery.value.isNotEmpty ? searchQuery.value : null,
+        status: statusFilter.value,
+        documentType: documentTypeFilter.value,
+        currency: currencyFilter.value.isNotEmpty ? currencyFilter.value : null,
+        hasEmail: hasEmailFilter.value ? true : null,
+        hasPhone: hasPhoneFilter.value ? true : null,
+        hasCreditLimit: hasCreditLimitFilter.value ? true : null,
+        hasDiscount: hasDiscountFilter.value ? true : null,
+        sortBy: sortBy.value,
+        sortOrder: sortOrder.value,
+      );
+
+  /// Proveedores eliminados de la lista desde que se cargó la página 1.
+  int _removedSincePageOne = 0;
+
+  /// Tamaño de página que usa el servidor (lo dice su respuesta).
+  int _serverLimit = pageSize;
+
+  /// ¿Cumple el filtro y la búsqueda que tiene la lista ahora?
+  bool matchesActiveFilters(Supplier s) {
+    if (statusFilter.value != null && s.status != statusFilter.value) return false;
+    if (documentTypeFilter.value != null && s.documentType != documentTypeFilter.value) {
+      return false;
+    }
+    if (currencyFilter.value.isNotEmpty &&
+        s.currency.toUpperCase() != currencyFilter.value.toUpperCase()) {
+      return false;
+    }
+    if (hasEmailFilter.value && !s.hasEmail) return false;
+    if (hasPhoneFilter.value && !s.hasPhone) return false;
+    if (hasCreditLimitFilter.value && !s.hasCreditLimit) return false;
+    if (hasDiscountFilter.value && !s.hasDiscount) return false;
+    final q = searchQuery.value.trim().toLowerCase();
+    if (q.isNotEmpty) {
+      final text = [s.name, s.code, s.documentNumber, s.email, s.contactPerson]
+          .whereType<String>()
+          .join(' ')
+          .toLowerCase();
+      if (!text.contains(q)) return false;
+    }
+    return true;
   }
 
   Future<void> loadPreviousPage() async {
@@ -494,17 +543,24 @@ class SuppliersController extends GetxController
   /// al volver a la lista: nuevo arriba, editado en su mismo lugar. Antes
   /// el formulario solo invalidaba la caché y nadie recargaba la lista.
   void updateSupplierInList(Supplier updatedSupplier) {
-    final wasNew = !suppliers.any((s) => s.id == updatedSupplier.id);
+    final wasShown = suppliers.any((s) => s.id == updatedSupplier.id);
+    // Con filtro o búsqueda activos, uno que no los cumple no entra.
+    final keep = matchesActiveFilters;
     suppliers.assignAll(
-      upsertFirst<Supplier>(suppliers, updatedSupplier, (s) => s.id),
+      upsertFirst<Supplier>(suppliers, updatedSupplier, (s) => s.id, keep: keep),
     );
     if (searchQuery.value.isEmpty) {
       filteredSuppliers.value = List.from(suppliers);
     } else {
-      filteredSuppliers.value =
-          upsertFirst<Supplier>(filteredSuppliers, updatedSupplier, (s) => s.id);
+      filteredSuppliers.value = upsertFirst<Supplier>(
+          filteredSuppliers, updatedSupplier, (s) => s.id, keep: keep);
     }
-    if (wasNew) totalItems.value++;
+    final isShown = suppliers.any((s) => s.id == updatedSupplier.id);
+    if (!wasShown && isShown) totalItems.value++;
+    if (wasShown && !isShown) {
+      _removedSincePageOne++;
+      if (totalItems.value > 0) totalItems.value--;
+    }
     if (currentPage.value == 1 && searchQuery.value.isEmpty && !_hasActiveFilters()) {
       updateCache(suppliers.toList(), stats: stats.value);
     }
@@ -518,7 +574,10 @@ class SuppliersController extends GetxController
     suppliers.assignAll(removeById<Supplier>(suppliers, id, (s) => s.id));
     filteredSuppliers.value =
         removeById<Supplier>(filteredSuppliers, id, (s) => s.id);
-    if (suppliers.length < before && totalItems.value > 0) totalItems.value--;
+    if (suppliers.length < before) {
+      _removedSincePageOne++;
+      if (totalItems.value > 0) totalItems.value--;
+    }
     if (currentPage.value == 1 && searchQuery.value.isEmpty && !_hasActiveFilters()) {
       updateCache(suppliers.toList(), stats: stats.value);
     }

@@ -64,7 +64,7 @@ class _FuturisticStatusChipState extends State<FuturisticStatusChip>
       case PurchaseOrderStatus.cancelled:
         return ElegantLightTheme.errorGradient;
       case PurchaseOrderStatus.closed:
-        return ElegantLightTheme.infoGradient;
+        return ElegantLightTheme.closedGradient;
     }
   }
 

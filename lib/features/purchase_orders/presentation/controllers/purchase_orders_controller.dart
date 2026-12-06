@@ -15,6 +15,7 @@ import '../../domain/usecases/get_purchase_order_stats_usecase.dart';
 import '../../domain/usecases/approve_purchase_order_usecase.dart';
 import '../../domain/repositories/purchase_order_repository.dart';
 import 'package:baudex_desktop/app/core/errors/automatic_work.dart';
+import '../../../../app/core/theme/elegant_light_theme.dart';
 
 class PurchaseOrdersController extends GetxController
     with SyncAutoRefreshMixin {
@@ -231,22 +232,8 @@ class PurchaseOrdersController extends GetxController
       if (showLoading) isLoading.value = true;
       error.value = '';
 
-      final params = PurchaseOrderQueryParams(
-        page: currentPage.value,
-        limit: pageSize,
-        search: searchQuery.value.isNotEmpty ? searchQuery.value : null,
-        status: statusFilter.value,
-        priority: priorityFilter.value,
-        supplierId:
-            supplierIdFilter.value.isNotEmpty ? supplierIdFilter.value : null,
-        startDate: startDateFilter.value,
-        endDate: endDateFilter.value,
-        isOverdue: showOverdueOnly.value ? true : null,
-        sortBy: sortBy.value,
-        sortOrder: sortOrder.value,
-      );
-
-      final result = await getPurchaseOrdersUseCase(params);
+      final result =
+          await getPurchaseOrdersUseCase(_queryParams(currentPage.value));
 
       result.fold(
         (failure) {
@@ -262,8 +249,12 @@ class PurchaseOrdersController extends GetxController
         (paginatedResult) {
           if (currentPage.value == 1) {
             purchaseOrders.value = paginatedResult.data;
+            _removedSincePageOne = 0;
+            _serverLimit = paginatedResult.meta?.limit ?? pageSize;
           } else {
-            purchaseOrders.addAll(paginatedResult.data);
+            // Sin repetir lo que ya se ve (tras crear, todo corre una posición).
+            purchaseOrders.assignAll(appendPageUnique<PurchaseOrder>(
+                purchaseOrders, paginatedResult.data, (o) => o.id));
           }
 
           // Actualizar metadatos de paginación
@@ -375,9 +366,69 @@ class PurchaseOrdersController extends GetxController
   Future<void> loadNextPage() async {
     if (!isLoadingMore.value && hasNextPage.value) {
       isLoadingMore.value = true;
-      currentPage.value++;
+      final next = currentPage.value + 1;
+      // Tras eliminar, el servidor corrió todo hacia atrás: se vuelve a
+      // pedir lo necesario para no saltarse ninguna orden.
+      final first = firstPageToFetch(
+          nextPage: next, removed: _removedSincePageOne, limit: _serverLimit);
+      for (var p = first; p < next; p++) {
+        final r = await getPurchaseOrdersUseCase(_queryParams(p));
+        r.fold((_) {}, (page) {
+          purchaseOrders.assignAll(appendPageUnique<PurchaseOrder>(
+              purchaseOrders, page.data, (o) => o.id));
+        });
+      }
+      _removedSincePageOne = 0;
+      currentPage.value = next;
       await loadPurchaseOrders(showLoading: false);
     }
+  }
+
+  PurchaseOrderQueryParams _queryParams(int page) => PurchaseOrderQueryParams(
+        page: page,
+        limit: pageSize,
+        search: searchQuery.value.isNotEmpty ? searchQuery.value : null,
+        status: statusFilter.value,
+        priority: priorityFilter.value,
+        supplierId:
+            supplierIdFilter.value.isNotEmpty ? supplierIdFilter.value : null,
+        startDate: startDateFilter.value,
+        endDate: endDateFilter.value,
+        isOverdue: showOverdueOnly.value ? true : null,
+        sortBy: sortBy.value,
+        sortOrder: sortOrder.value,
+      );
+
+  int _removedSincePageOne = 0;
+  int _serverLimit = pageSize;
+
+  /// ¿Cumple el filtro y la búsqueda que tiene la lista ahora?
+  bool matchesActiveFilters(PurchaseOrder o) {
+    if (statusFilter.value != null && o.status != statusFilter.value) return false;
+    if (priorityFilter.value != null && o.priority != priorityFilter.value) return false;
+    if (supplierIdFilter.value.isNotEmpty && o.supplierId != supplierIdFilter.value) {
+      return false;
+    }
+    final d = o.orderDate;
+    if (startDateFilter.value != null && (d == null || d.isBefore(startDateFilter.value!))) {
+      return false;
+    }
+    if (endDateFilter.value != null && (d == null || d.isAfter(endDateFilter.value!))) {
+      return false;
+    }
+    if (showOverdueOnly.value && !o.isOverdue) return false;
+    if (showPendingApprovalOnly.value && o.status != PurchaseOrderStatus.pending) {
+      return false;
+    }
+    final q = searchQuery.value.trim().toLowerCase();
+    if (q.isNotEmpty) {
+      final text = [o.orderNumber, o.supplierName, o.notes]
+          .whereType<String>()
+          .join(' ')
+          .toLowerCase();
+      if (!text.contains(q)) return false;
+    }
+    return true;
   }
 
   Future<void> loadPreviousPage() async {
@@ -481,20 +532,29 @@ class PurchaseOrdersController extends GetxController
   /// demás en su mismo lugar con su estado nuevo. Antes cada cambio de
   /// estado vaciaba la lista y la volvía a cargar completa.
   void applyOrderChange(PurchaseOrder order, {String? replacesId}) {
-    final wasNew = !purchaseOrders.any((o) => o.id == order.id) &&
-        (replacesId == null || !purchaseOrders.any((o) => o.id == replacesId));
+    bool shown() => purchaseOrders.any((o) => o.id == order.id) ||
+        (replacesId != null && purchaseOrders.any((o) => o.id == replacesId));
+    final wasShown = shown();
+    // Con filtro o búsqueda activos, una orden que no los cumple no entra
+    // (p. ej. viendo "pendientes", la que se aprueba sale de la lista).
+    final keep = matchesActiveFilters;
     purchaseOrders.assignAll(
       upsertFirst<PurchaseOrder>(purchaseOrders, order, (o) => o.id,
-          replacesId: replacesId),
+          replacesId: replacesId, keep: keep),
     );
     if (searchQuery.value.isEmpty) {
       filteredPurchaseOrders.value = List.from(purchaseOrders);
     } else {
       filteredPurchaseOrders.value = upsertFirst<PurchaseOrder>(
           filteredPurchaseOrders, order, (o) => o.id,
-          replacesId: replacesId);
+          replacesId: replacesId, keep: keep);
     }
-    if (wasNew) totalItems.value++;
+    final isShown = purchaseOrders.any((o) => o.id == order.id);
+    if (!wasShown && isShown) totalItems.value++;
+    if (wasShown && !isShown) {
+      _removedSincePageOne++;
+      if (totalItems.value > 0) totalItems.value--;
+    }
     _keepCacheInStep();
     loadStats();
   }
@@ -506,8 +566,9 @@ class PurchaseOrdersController extends GetxController
         removeById<PurchaseOrder>(purchaseOrders, id, (o) => o.id));
     filteredPurchaseOrders.value =
         removeById<PurchaseOrder>(filteredPurchaseOrders, id, (o) => o.id);
-    if (purchaseOrders.length < before && totalItems.value > 0) {
-      totalItems.value--;
+    if (purchaseOrders.length < before) {
+      _removedSincePageOne++;
+      if (totalItems.value > 0) totalItems.value--;
     }
     _keepCacheInStep();
     loadStats();
@@ -776,7 +837,7 @@ class PurchaseOrdersController extends GetxController
       case PurchaseOrderStatus.cancelled:
         return Colors.grey;
       case PurchaseOrderStatus.closed:
-        return Colors.blueGrey;
+        return ElegantLightTheme.closedSlate;
     }
   }
 

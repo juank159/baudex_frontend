@@ -170,23 +170,7 @@ class EnhancedExpensesController extends GetxController {
 
     try {
 
-      // ✅ Calcular fechas según el período seleccionado
-      final dateRange = _getDateRangeForPeriod(_currentPeriod.value);
-
-      final result = await _getExpensesUseCase.call(
-        GetExpensesParams(
-          page: _currentPage.value,
-          limit: _pageSize,
-          search: _searchTerm.value.isEmpty ? null : _searchTerm.value,
-          status: _currentStatus.value?.name,
-          type: _currentType.value?.name,
-          categoryId: _selectedCategoryId.value,
-          startDate: dateRange['start'],
-          endDate: dateRange['end'],
-          orderBy: _sortBy.value,
-          orderDirection: _sortOrder.value,
-        ),
-      );
+      final result = await _getExpensesUseCase.call(_queryParams(_currentPage.value));
 
       result.fold(
         (failure) {
@@ -202,8 +186,12 @@ class EnhancedExpensesController extends GetxController {
 
           if (reset) {
             _expenses.assignAll(response.data);
+            _removedSincePageOne = 0;
+            _serverLimit = response.meta.limit;
           } else {
-            _expenses.addAll(response.data);
+            // Sin repetir lo que ya se ve (tras crear, todo corre una posición).
+            _expenses.assignAll(
+                appendPageUnique<Expense>(_expenses, response.data, (e) => e.id));
           }
 
           // ✅ Actualizar metadatos de paginación
@@ -341,8 +329,60 @@ class EnhancedExpensesController extends GetxController {
   Future<void> _loadMoreExpenses() async {
     if (_isLoadingMore.value || !_hasNextPage.value) return;
 
-    _currentPage.value++;
+    final next = _currentPage.value + 1;
+    // Tras eliminar, el servidor corrió todo hacia atrás: se vuelve a pedir
+    // lo necesario para no saltarse ningún gasto.
+    final first = firstPageToFetch(
+        nextPage: next, removed: _removedSincePageOne, limit: _serverLimit);
+    for (var p = first; p < next; p++) {
+      final r = await _getExpensesUseCase.call(_queryParams(p));
+      r.fold((_) {}, (page) {
+        _expenses.assignAll(
+            appendPageUnique<Expense>(_expenses, page.data, (e) => e.id));
+      });
+    }
+    _removedSincePageOne = 0;
+    _currentPage.value = next;
     await _loadExpenses();
+  }
+
+  GetExpensesParams _queryParams(int page) {
+    final dateRange = _getDateRangeForPeriod(_currentPeriod.value);
+    return GetExpensesParams(
+      page: page,
+      limit: _pageSize,
+      search: _searchTerm.value.isEmpty ? null : _searchTerm.value,
+      status: _currentStatus.value?.name,
+      type: _currentType.value?.name,
+      categoryId: _selectedCategoryId.value,
+      startDate: dateRange['start'],
+      endDate: dateRange['end'],
+      orderBy: _sortBy.value,
+      orderDirection: _sortOrder.value,
+    );
+  }
+
+  int _removedSincePageOne = 0;
+  int _serverLimit = _pageSize;
+
+  /// ¿Cumple el filtro, el período y la búsqueda que tiene la lista ahora?
+  bool matchesActiveFilters(Expense e) {
+    if (_currentStatus.value != null && e.status != _currentStatus.value) return false;
+    if (_currentType.value != null && e.type != _currentType.value) return false;
+    if (_selectedCategoryId.value != null && e.categoryId != _selectedCategoryId.value) {
+      return false;
+    }
+    final range = _getDateRangeForPeriod(_currentPeriod.value);
+    final start = range['start'];
+    final end = range['end'];
+    if (start != null && e.date.isBefore(start)) return false;
+    if (end != null && e.date.isAfter(end)) return false;
+    final q = _searchTerm.value.trim().toLowerCase();
+    if (q.isNotEmpty) {
+      final text = '${e.description} ${e.vendor ?? ''}'.toLowerCase();
+      if (!text.contains(q)) return false;
+    }
+    return true;
   }
 
   // ==================== FILTROS Y BÚSQUEDA ====================
@@ -468,12 +508,18 @@ class EnhancedExpensesController extends GetxController {
   /// Un gasto creado o editado (con o sin internet) se ve al instante:
   /// nuevo arriba, editado en su mismo lugar. No espera a recargar.
   void applyExpenseChange(Expense expense, {String? replacesId}) {
-    final wasNew = !_expenses.any((e) => e.id == expense.id) &&
-        (replacesId == null || !_expenses.any((e) => e.id == replacesId));
+    final wasShown = _expenses.any((e) => e.id == expense.id) ||
+        (replacesId != null && _expenses.any((e) => e.id == replacesId));
     _expenses.assignAll(
-      upsertFirst<Expense>(_expenses, expense, (e) => e.id, replacesId: replacesId),
+      upsertFirst<Expense>(_expenses, expense, (e) => e.id,
+          replacesId: replacesId, keep: matchesActiveFilters),
     );
-    if (wasNew) _totalItems.value++;
+    final isShown = _expenses.any((e) => e.id == expense.id);
+    if (!wasShown && isShown) _totalItems.value++;
+    if (wasShown && !isShown) {
+      _removedSincePageOne++;
+      if (_totalItems.value > 0) _totalItems.value--;
+    }
     _loadStats();
   }
 
@@ -481,7 +527,10 @@ class EnhancedExpensesController extends GetxController {
   void removeExpenseFromList(String expenseId) {
     final before = _expenses.length;
     _expenses.assignAll(removeById<Expense>(_expenses, expenseId, (e) => e.id));
-    if (_expenses.length < before && _totalItems.value > 0) _totalItems.value--;
+    if (_expenses.length < before) {
+      _removedSincePageOne++;
+      if (_totalItems.value > 0) _totalItems.value--;
+    }
     _loadStats();
   }
 
@@ -548,8 +597,9 @@ class EnhancedExpensesController extends GetxController {
         },
         (_) {
 
-          // ✅ Remover de la lista local
+          // ✅ Remover de la lista local (y compensar la página siguiente)
           _expenses.removeWhere((expense) => expense.id == expenseId);
+          _removedSincePageOne++;
           _totalItems.value--;
 
           // ✅ Recargar estadísticas

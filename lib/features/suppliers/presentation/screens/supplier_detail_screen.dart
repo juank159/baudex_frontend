@@ -538,10 +538,10 @@ class SupplierDetailScreen extends GetView<SupplierDetailController> {
                     [
                       if (supplier.hasEmail)
                         _buildElegantInfoRow(
-                          'Email',
+                          'Correo',
                           supplier.email!,
                           Icons.email,
-                          onTap: () => controller.copyToClipboard(supplier.email!),
+                          onTap: () => controller.copyToClipboard(supplier.email!, label: 'El correo'),
                           isClickable: true,
                         ),
                       if (supplier.hasPhone)
@@ -549,7 +549,7 @@ class SupplierDetailScreen extends GetView<SupplierDetailController> {
                           'Teléfono',
                           supplier.phone!,
                           Icons.phone,
-                          onTap: () => controller.copyToClipboard(supplier.phone!),
+                          onTap: () => controller.copyToClipboard(supplier.phone!, label: 'El teléfono'),
                           isClickable: true,
                         ),
                       if (supplier.hasMobile)
@@ -557,7 +557,7 @@ class SupplierDetailScreen extends GetView<SupplierDetailController> {
                           'Móvil',
                           supplier.mobile!,
                           Icons.smartphone,
-                          onTap: () => controller.copyToClipboard(supplier.mobile!),
+                          onTap: () => controller.copyToClipboard(supplier.mobile!, label: 'El celular'),
                           isClickable: true,
                         ),
                       if (supplier.website != null)
@@ -565,8 +565,9 @@ class SupplierDetailScreen extends GetView<SupplierDetailController> {
                           'Sitio Web',
                           supplier.website!,
                           Icons.language,
-                          onTap: () =>
-                              controller.copyToClipboard(supplier.website!),
+                          onTap: () => controller.copyToClipboard(
+                              supplier.website!,
+                              label: 'El sitio web'),
                           isClickable: true,
                         ),
                     ],
@@ -844,16 +845,20 @@ class SupplierDetailScreen extends GetView<SupplierDetailController> {
                     ),
                   ),
                   if (isClickable)
-                    Container(
-                      padding: EdgeInsets.all(isSmall ? 4 : 5),
-                      decoration: BoxDecoration(
-                        gradient: ElegantLightTheme.primaryGradient,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Icon(
-                        Icons.arrow_forward,
-                        size: arrowSize,
-                        color: Colors.white,
+                    // Tocar el dato lo copia: el ícono lo dice.
+                    Tooltip(
+                      message: 'Copiar',
+                      child: Container(
+                        padding: EdgeInsets.all(isSmall ? 4 : 5),
+                        decoration: BoxDecoration(
+                          gradient: ElegantLightTheme.primaryGradient,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Icon(
+                          Icons.copy_rounded,
+                          size: arrowSize,
+                          color: Colors.white,
+                        ),
                       ),
                     ),
                 ],
@@ -1049,10 +1054,11 @@ class SupplierDetailScreen extends GetView<SupplierDetailController> {
                   SizedBox(width: buttonSpacing),
                   Expanded(
                     child: _buildCompactButton(
-                      text: isSmall ? 'Historial' : 'Historial',
+                      text: 'Ver historial',
                       onPressed: controller.goToPurchaseHistory,
                       icon: Icons.history,
                       gradient: ElegantLightTheme.infoGradient,
+                      outline: ElegantLightTheme.primaryBlue,
                       height: buttonHeight,
                       isSmall: isSmall,
                     ),
@@ -1097,6 +1103,7 @@ class SupplierDetailScreen extends GetView<SupplierDetailController> {
                         isLoading: controller.isDeleting.value,
                         icon: Icons.delete,
                         gradient: ElegantLightTheme.errorGradient,
+                        outline: ElegantLightTheme.errorRed,
                         height: buttonHeight,
                         isSmall: isSmall,
                       ),
@@ -1123,10 +1130,11 @@ class SupplierDetailScreen extends GetView<SupplierDetailController> {
               SizedBox(width: buttonSpacing),
               Expanded(
                 child: _buildCompactButton(
-                  text: 'Ver Historial',
+                  text: 'Ver historial',
                   onPressed: controller.goToPurchaseHistory,
                   icon: Icons.history,
                   gradient: ElegantLightTheme.infoGradient,
+                  outline: ElegantLightTheme.primaryBlue,
                   height: buttonHeight,
                   isSmall: false,
                 ),
@@ -1166,6 +1174,7 @@ class SupplierDetailScreen extends GetView<SupplierDetailController> {
                     isLoading: controller.isDeleting.value,
                     icon: Icons.delete,
                     gradient: ElegantLightTheme.errorGradient,
+                    outline: ElegantLightTheme.errorRed,
                     height: buttonHeight,
                     isSmall: false,
                   ),
@@ -1186,7 +1195,10 @@ class SupplierDetailScreen extends GetView<SupplierDetailController> {
     required double height,
     required bool isSmall,
     bool isLoading = false,
+    // Botón secundario: fondo blanco con borde y texto de este color.
+    Color? outline,
   }) {
+    final fg = outline ?? Colors.white;
     final fontSize = isSmall ? 11.0 : 12.0;
     final iconSize = isSmall ? 14.0 : 16.0;
     final horizontalPadding = isSmall ? 8.0 : 12.0;
@@ -1196,12 +1208,18 @@ class SupplierDetailScreen extends GetView<SupplierDetailController> {
       onTap: onPressed,
       child: Container(
         height: height,
-        decoration: BoxDecoration(
-          gradient: gradient,
-          borderRadius: BorderRadius.circular(8),
-          boxShadow: ElegantLightTheme.elevatedShadow,
-          border: Border.all(color: Colors.white.withOpacity(0.3), width: 1),
-        ),
+        decoration: outline != null
+            ? BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: outline, width: 1.2),
+              )
+            : BoxDecoration(
+                gradient: gradient,
+                borderRadius: BorderRadius.circular(8),
+                boxShadow: ElegantLightTheme.elevatedShadow,
+                border: Border.all(color: Colors.white.withOpacity(0.3), width: 1),
+              ),
         child: Material(
           color: Colors.transparent,
           child: InkWell(
@@ -1220,20 +1238,20 @@ class SupplierDetailScreen extends GetView<SupplierDetailController> {
                     SizedBox(
                       width: iconSize,
                       height: iconSize,
-                      child: const CircularProgressIndicator(
+                      child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                        valueColor: AlwaysStoppedAnimation<Color>(fg),
                       ),
                     )
                   else
-                    Icon(icon, color: Colors.white, size: iconSize),
+                    Icon(icon, color: fg, size: iconSize),
                   if (text.isNotEmpty) SizedBox(width: isSmall ? 4 : 6),
                   if (text.isNotEmpty)
                     Flexible(
                       child: Text(
                         text,
                         style: TextStyle(
-                          color: Colors.white,
+                          color: fg,
                           fontSize: fontSize,
                           fontWeight: FontWeight.w600,
                         ),

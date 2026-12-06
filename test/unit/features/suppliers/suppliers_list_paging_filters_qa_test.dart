@@ -82,7 +82,7 @@ void main() {
     final ids = c.filteredSuppliers.map((e) => e.id).toList();
     expect(ids.toSet().length, ids.length,
         reason: 'lista tras crear + página 2: $ids');
-  }, skip: 'DEFECTO ABIERTO (QA 1.0.33): la página siguiente se agrega con addAll sin quitar repetidos; quitar el skip al arreglarlo');
+  });
 
   test('eliminar y luego cargar la página 2: no se salta ningún proveedor',
       () async {
@@ -92,12 +92,12 @@ void main() {
     final ids = c.filteredSuppliers.map((e) => e.id).toList();
     expect(ids, containsAll(['B', 'C', 'D']),
         reason: 'lista tras eliminar + página 2: $ids');
-  }, skip: 'DEFECTO ABIERTO (QA 1.0.33): la página siguiente se agrega con addAll sin quitar repetidos; quitar el skip al arreglarlo');
+  });
 
   test('con filtro "inactivos", un proveedor activo recién creado no se mete',
       () async {
     c.statusFilter.value = SupplierStatus.inactive;
     c.updateSupplierInList(s('NUEVO'));
     expect(c.filteredSuppliers.map((e) => e.id), isNot(contains('NUEVO')));
-  }, skip: 'DEFECTO ABIERTO (QA 1.0.33): upsertFirst no mira el filtro activo; quitar el skip al arreglarlo');
+  });
 }

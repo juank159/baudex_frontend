@@ -97,4 +97,25 @@ void main() {
     expect(reasonForUser('Solicitud incorrecta: Documento repetido'),
         'Documento repetido');
   });
+
+  group('páginas y filtro activo', () {
+    test('appendPageUnique: tras crear, la página siguiente no repite', () {
+      final out = appendPageUnique([const _Row('z', 'Z'), a, b], [b, const _Row('c', 'C')], _id);
+      expect(out.map(_id), ['z', 'a', 'b', 'c']);
+    });
+
+    test('firstPageToFetch: tras eliminar se vuelve a pedir lo necesario', () {
+      expect(firstPageToFetch(nextPage: 2, removed: 0, limit: 20), 2);
+      expect(firstPageToFetch(nextPage: 2, removed: 1, limit: 20), 1);
+      expect(firstPageToFetch(nextPage: 3, removed: 21, limit: 20), 1);
+      expect(firstPageToFetch(nextPage: 5, removed: 3, limit: 2), 3);
+    });
+
+    test('upsertFirst con filtro: lo que no cumple no entra, y lo editado que deja de cumplir sale', () {
+      bool onlyA(_Row r) => r.name.startsWith('A');
+      expect(upsertFirst([a], const _Row('c', 'C'), _id, keep: onlyA).map(_id), ['a']);
+      expect(upsertFirst([a], const _Row('a', 'Z'), _id, keep: onlyA), isEmpty);
+      expect(upsertFirst([a], const _Row('n', 'Ana'), _id, keep: onlyA).map(_id), ['n', 'a']);
+    });
+  });
 }

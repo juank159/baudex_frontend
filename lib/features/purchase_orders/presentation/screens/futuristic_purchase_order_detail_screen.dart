@@ -673,9 +673,6 @@ class FuturisticPurchaseOrderDetailScreen
       case 'cancel':
         controller.cancelPurchaseOrder();
         break;
-      case 'duplicate':
-        _duplicateOrder();
-        break;
     }
   }
 
@@ -710,13 +707,6 @@ class FuturisticPurchaseOrderDetailScreen
     );
   }
 
-  void _duplicateOrder() {
-    FuturisticNotifications.showInfo(
-      'Función Próximamente',
-      'La duplicación de órdenes estará disponible en la próxima actualización',
-    );
-  }
-
   void _showMoreOptions(BuildContext context) {
     // Mostrar menú de opciones adicionales
     showModalBottomSheet(
@@ -734,7 +724,7 @@ class FuturisticPurchaseOrderDetailScreen
                             .canDelete(ModuleCode.purchaseOrders)
                         : true))
                   ListTile(
-                    leading: const Icon(Icons.delete, color: Colors.red),
+                    leading: const Icon(Icons.delete, color: ElegantLightTheme.errorRed),
                     title: const Text(
                       'Eliminar orden',
                       style: TextStyle(color: ElegantLightTheme.textPrimary),

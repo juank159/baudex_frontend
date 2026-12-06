@@ -28,6 +28,8 @@ import '../../../inventory/data/datasources/inventory_local_datasource_isar.dart
 import 'purchase_orders_controller.dart';
 import '../../../../app/data/local/sync_service.dart';
 import 'package:baudex_desktop/app/core/errors/automatic_work.dart';
+import '../../../../app/core/theme/elegant_light_theme.dart';
+import '../../../breb/presentation/widgets/breb_ui.dart';
 
 /// ¿Id temporal de una orden creada sin conexión (aún sin id del servidor)?
 bool isTemporaryPurchaseOrderId(String id) => !RegExp(
@@ -723,50 +725,49 @@ class PurchaseOrderDetailController extends GetxController
     if (purchaseOrder.value == null) return;
 
     try {
-      final reason =
-          cancellationReason?.isNotEmpty == true
-              ? cancellationReason!
-              : 'Orden cancelada por el usuario';
-
+      final reasonController = TextEditingController(text: cancellationReason ?? '');
       final result = await Get.dialog<bool>(
-        AlertDialog(
-          title: const Text('Confirmar cancelación'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '¿Está seguro de que desea cancelar la orden de compra "${purchaseOrder.value!.orderNumber}"?',
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                decoration: const InputDecoration(
-                  labelText: 'Motivo de cancelación (opcional)',
-                  border: OutlineInputBorder(),
+        brebAlertDialog(
+          title: brebDialogTitle(Icons.block, 'Cancelar orden',
+              gradient: ElegantLightTheme.warningGradient),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'La orden "${purchaseOrder.value!.orderNumber}" quedará cancelada y no se podrá seguir con ella.',
+                  style: const TextStyle(color: ElegantLightTheme.textSecondary),
                 ),
-                maxLines: 3,
-                onChanged: (value) {
-                  // Se puede implementar si se necesita capturar el motivo
-                },
-              ),
-            ],
+                const SizedBox(height: 16),
+                TextField(
+                  controller: reasonController,
+                  decoration: brebInputDecoration(
+                      label: 'Motivo (opcional)', icon: Icons.notes),
+                  maxLines: 3,
+                ),
+              ],
+            ),
           ),
           actions: [
             TextButton(
+              style: brebTextButtonStyle(),
               onPressed: () => Get.back(result: false),
-              child: const Text('Cancelar'),
+              child: const Text('Volver'),
             ),
             ElevatedButton(
+              style: brebPrimaryButtonStyle(color: ElegantLightTheme.warningOrange),
               onPressed: () => Get.back(result: true),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.orange,
-                foregroundColor: Colors.white,
-              ),
-              child: const Text('Cancelar Orden'),
+              child: const Text('Sí, cancelar orden'),
             ),
           ],
         ),
       );
+      // El motivo escrito sí se envía (antes el campo no se leía).
+      final typed = reasonController.text.trim();
+      reasonController.dispose();
+      final reason = typed.isNotEmpty ? typed : 'Orden cancelada por el usuario';
 
       if (result == true) {
         isUpdatingStatus.value = true;
@@ -1024,7 +1025,7 @@ class PurchaseOrderDetailController extends GetxController
       case PurchaseOrderStatus.cancelled:
         return Colors.grey;
       case PurchaseOrderStatus.closed:
-        return Colors.blueGrey;
+        return ElegantLightTheme.closedSlate;
     }
   }
 

@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import '../../../../app/core/utils/formatters.dart';
 import '../../domain/entities/purchase_order.dart';
+import '../../../../app/core/theme/elegant_light_theme.dart';
 
 class PurchaseOrderCardWidget extends StatelessWidget {
   final PurchaseOrder purchaseOrder;
@@ -33,7 +34,8 @@ class PurchaseOrderCardWidget extends StatelessWidget {
     if (screenWidth >= 1200) {
       // Desktop: reducir altura 40% para hacer cards más compactas
       minHeight = 30; // Reducción adicional del 40%
-      maxHeight = 50; // Reducción adicional del 40%
+      // 52 y no 50: con tres líneas (número, proveedor, fecha) se desbordaba 1 px.
+      maxHeight = 52;
       padding = 6;
     } else if (screenWidth >= 800) {
       // Tablet: reducir 40% adicional (total 64% de reducción)
@@ -317,7 +319,7 @@ class PurchaseOrderCardWidget extends StatelessWidget {
       case PurchaseOrderStatus.cancelled:
         return Colors.red;
       case PurchaseOrderStatus.closed:
-        return Colors.blueGrey;
+        return ElegantLightTheme.closedSlate;
     }
   }
 

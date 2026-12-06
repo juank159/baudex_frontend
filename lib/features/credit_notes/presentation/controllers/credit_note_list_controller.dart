@@ -184,23 +184,42 @@ class CreditNoteListController extends GetxController
     }
   }
 
-  Future<void> _fetchCreditNotes() async {
-    final params = QueryCreditNotesParams(
-      page: _currentPage.value,
-      limit: _itemsPerPage.value,
-      search: searchQuery.isNotEmpty ? searchQuery : null,
-      status: selectedStatus,
-      type: selectedType,
-      reason: selectedReason,
-      invoiceId: invoiceId,
-      customerId: customerId,
-      startDate: startDate,
-      endDate: endDate,
-      sortBy: _sortBy.value,
-      sortOrder: _sortOrder.value,
-    );
+  QueryCreditNotesParams _queryParams(int page) => QueryCreditNotesParams(
+        page: page,
+        limit: _itemsPerPage.value,
+        search: searchQuery.isNotEmpty ? searchQuery : null,
+        status: selectedStatus,
+        type: selectedType,
+        reason: selectedReason,
+        invoiceId: invoiceId,
+        customerId: customerId,
+        startDate: startDate,
+        endDate: endDate,
+        sortBy: _sortBy.value,
+        sortOrder: _sortOrder.value,
+      );
 
-    final result = await _getCreditNotesUseCase(params);
+  int _removedSincePageOne = 0;
+
+  /// ¿Cumple el filtro y la búsqueda que tiene la lista ahora?
+  bool matchesActiveFilters(CreditNote n) {
+    if (_selectedStatus.value != null && n.status != _selectedStatus.value) return false;
+    if (_selectedType.value != null && n.type != _selectedType.value) return false;
+    if (_selectedReason.value != null && n.reason != _selectedReason.value) return false;
+    if (_invoiceId.value != null && n.invoiceId != _invoiceId.value) return false;
+    if (_customerId.value != null && n.customerId != _customerId.value) return false;
+    if (_startDate.value != null && n.date.isBefore(_startDate.value!)) return false;
+    if (_endDate.value != null && n.date.isAfter(_endDate.value!)) return false;
+    final q = _searchQuery.value.trim().toLowerCase();
+    if (q.isNotEmpty &&
+        !'${n.number} ${n.customerName}'.toLowerCase().contains(q)) {
+      return false;
+    }
+    return true;
+  }
+
+  Future<void> _fetchCreditNotes() async {
+    final result = await _getCreditNotesUseCase(_queryParams(_currentPage.value));
 
     result.fold(
       (failure) {
@@ -216,11 +235,14 @@ class CreditNoteListController extends GetxController
       (paginatedResult) {
         if (_currentPage.value == 1) {
           _creditNotes.value = paginatedResult.data;
+          _removedSincePageOne = 0;
           if (!_hasActiveFilters()) {
             updateCache(paginatedResult.data);
           }
         } else {
-          _creditNotes.addAll(paginatedResult.data);
+          // Sin repetir lo que ya se ve (tras crear, todo corre una posición).
+          _creditNotes.assignAll(appendPageUnique<CreditNote>(
+              _creditNotes, paginatedResult.data, (cn) => cn.id));
         }
         _paginationMeta.value = paginatedResult.meta;
       },
@@ -241,9 +263,24 @@ class CreditNoteListController extends GetxController
     if (!hasNextPage || isLoadingMore) return;
 
     _isLoadingMore.value = true;
-    _currentPage.value++;
+    final next = _currentPage.value + 1;
 
     try {
+      // Tras eliminar, el servidor corrió todo hacia atrás: se vuelve a
+      // pedir lo necesario para no saltarse ninguna nota.
+      final first = firstPageToFetch(
+          nextPage: next,
+          removed: _removedSincePageOne,
+          limit: _paginationMeta.value?.limit ?? _itemsPerPage.value);
+      for (var p = first; p < next; p++) {
+        final r = await _getCreditNotesUseCase(_queryParams(p));
+        r.fold((_) {}, (page) {
+          _creditNotes.assignAll(appendPageUnique<CreditNote>(
+              _creditNotes, page.data, (cn) => cn.id));
+        });
+      }
+      _removedSincePageOne = 0;
+      _currentPage.value = next;
       await loadCreditNotes(showLoading: false);
     } finally {
       _isLoadingMore.value = false;
@@ -420,6 +457,7 @@ class CreditNoteListController extends GetxController
         (_) {
           // Remover de la lista
           _creditNotes.removeWhere((cn) => cn.id == id);
+          _removedSincePageOne++;
           invalidateCache();
 
           replacePreviousSnackbar();
@@ -532,13 +570,18 @@ class CreditNoteListController extends GetxController
 
   /// Nota creada o con estado nuevo: nueva arriba, las demás en su lugar.
   void applyCreditNoteChange(CreditNote note) {
-    _creditNotes.assignAll(
-        upsertFirst<CreditNote>(_creditNotes, note, (cn) => cn.id));
+    final wasShown = _creditNotes.any((cn) => cn.id == note.id);
+    _creditNotes.assignAll(upsertFirst<CreditNote>(
+        _creditNotes, note, (cn) => cn.id, keep: matchesActiveFilters));
+    if (wasShown && !_creditNotes.any((cn) => cn.id == note.id)) {
+      _removedSincePageOne++;
+    }
     _keepCacheInStep();
   }
 
   /// Nota eliminada (p. ej. desde su detalle): sale de la lista al instante.
   void removeCreditNoteFromList(String id) {
+    if (_creditNotes.any((cn) => cn.id == id)) _removedSincePageOne++;
     _creditNotes.assignAll(
         removeById<CreditNote>(_creditNotes, id, (cn) => cn.id));
     _keepCacheInStep();

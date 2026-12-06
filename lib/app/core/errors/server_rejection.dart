@@ -26,6 +26,15 @@ bool isServerRejection(int? statusCode) {
 bool isDeleteRejection(int? statusCode) =>
     statusCode != 404 && isServerRejection(statusCode);
 
+/// ¿El servidor no tiene la ruta para eliminar? (404 "Cannot DELETE /api/…").
+/// Es un servidor viejo, no un registro que ya no existe.
+bool isMissingDeleteRoute(int? statusCode, String message) =>
+    statusCode == 404 && message.toLowerCase().contains('cannot delete');
+
+/// Aviso cuando el servidor aún no permite eliminar órdenes de compra.
+const String purchaseOrderDeleteNeedsServerUpdate =
+    'Para eliminar órdenes hace falta actualizar el servidor; por ahora usa Cancelar.';
+
 /// Motivo para mostrarle a un cajero: sin el prefijo técnico que el cliente
 /// HTTP le antepone al mensaje del servidor ("Solicitud incorrecta: …").
 String reasonForUser(String message, {String fallback = 'No se pudo completar la operación.'}) {
