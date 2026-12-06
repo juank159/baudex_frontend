@@ -9,7 +9,10 @@ enum PurchaseOrderStatus {
   sent,
   partiallyReceived,
   received,
-  cancelled;
+  cancelled,
+  // Cerrada en el servidor (terminada). `rejected` se conserva solo para
+  // leer datos viejos del equipo: el servidor no tiene ese estado.
+  closed;
 
   String get displayStatus {
     switch (this) {
@@ -29,6 +32,8 @@ enum PurchaseOrderStatus {
         return 'Recibida';
       case PurchaseOrderStatus.cancelled:
         return 'Cancelada';
+      case PurchaseOrderStatus.closed:
+        return 'Cerrada';
     }
   }
 }
@@ -241,6 +246,8 @@ class PurchaseOrder extends Equatable {
         return 'Recibida';
       case PurchaseOrderStatus.cancelled:
         return 'Cancelada';
+      case PurchaseOrderStatus.closed:
+        return 'Cerrada';
     }
   }
 

@@ -1,6 +1,16 @@
 // lib/features/suppliers/presentation/controllers/supplier_detail_controller.dart
+import 'dart:async';
 import 'package:get/get.dart';
+import 'package:isar/isar.dart';
+import '../../../../app/data/local/isar_database.dart';
+import '../../../purchase_orders/data/models/isar/isar_purchase_order.dart';
+import '../../domain/rules/supplier_purchase_summary.dart';
+import '../../../../app/config/constants/api_constants.dart';
+import '../../../../app/core/network/dio_client.dart';
+import '../../../../app/core/network/network_info.dart';
+import '../../../../app/core/utils/tolerant_json.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../../../app/core/mixins/sync_auto_refresh_mixin.dart';
 import '../../../../app/core/utils/formatters.dart';
 import '../../domain/entities/supplier.dart';
@@ -8,17 +18,74 @@ import '../../domain/usecases/get_supplier_by_id_usecase.dart';
 import '../../domain/usecases/delete_supplier_usecase.dart';
 import '../../domain/usecases/update_supplier_usecase.dart';
 import 'package:baudex_desktop/app/core/errors/automatic_work.dart';
+import 'suppliers_controller.dart';
 
 class SupplierDetailController extends GetxController with SyncAutoRefreshMixin {
   final GetSupplierByIdUseCase getSupplierByIdUseCase;
   final DeleteSupplierUseCase deleteSupplierUseCase;
   final UpdateSupplierUseCase updateSupplierUseCase;
 
+  /// Órdenes de compra del proveedor guardadas en el equipo (para el
+  /// resumen de compras). Inyectable en pruebas.
+  final Future<List<SupplierOrderFact>> Function(String supplierId)
+      loadOrderFacts;
+
   SupplierDetailController({
     required this.getSupplierByIdUseCase,
     required this.deleteSupplierUseCase,
     required this.updateSupplierUseCase,
-  });
+    Future<List<SupplierOrderFact>> Function(String supplierId)? loadOrderFacts,
+    Future<Map<String, dynamic>?> Function(String supplierId)? loadServerStats,
+  })  : loadOrderFacts = loadOrderFacts ?? _localOrderFacts,
+        loadServerStats = loadServerStats ?? _serverStats;
+
+  /// Estadísticas que calcula el servidor (con internet). Inyectable.
+  final Future<Map<String, dynamic>?> Function(String supplierId)
+      loadServerStats;
+
+  /// `GET /suppliers/:id/purchase-stats`. Con el servidor viejo (404), sin
+  /// internet o con cualquier error: null, y queda el cálculo local.
+  static Future<Map<String, dynamic>?> _serverStats(String supplierId) async {
+    try {
+      if (supplierId.startsWith('supplier_offline_')) return null;
+      if (!Get.isRegistered<DioClient>() || !Get.isRegistered<NetworkInfo>()) {
+        return null;
+      }
+      if (!await Get.find<NetworkInfo>().isConnected) return null;
+      final response = await Get.find<DioClient>()
+          .get('${ApiConstants.supplierById(supplierId)}/purchase-stats');
+      final data = unwrapData(response.data,
+          looksLikeIt: (m) => m.containsKey('totalOrders'));
+      return data is Map ? Map<String, dynamic>.from(data) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Lee las órdenes del proveedor de la base del equipo (con o sin
+  /// internet). Si la base no está lista, resumen vacío.
+  static Future<List<SupplierOrderFact>> _localOrderFacts(
+      String supplierId) async {
+    try {
+      final Isar isar = IsarDatabase.instance.database;
+      final orders = await isar.isarPurchaseOrders
+          .filter()
+          .supplierIdEqualTo(supplierId)
+          .and()
+          .deletedAtIsNull()
+          .findAll();
+      return orders
+          .map((o) => SupplierOrderFact(
+                status: o.status.name,
+                totalAmount: o.totalAmount,
+                orderDate: o.orderDate,
+                createdAt: o.createdAt,
+              ))
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
 
   // ==================== REACTIVE VARIABLES ====================
 
@@ -28,6 +95,11 @@ class SupplierDetailController extends GetxController with SyncAutoRefreshMixin 
   final RxBool isDeleting = false.obs;
   final RxString error = ''.obs;
   final RxString supplierId = ''.obs;
+
+  /// Resumen de compras (órdenes, total comprado, última compra, promedio
+  /// mensual) calculado con las órdenes del equipo. Antes era siempre cero.
+  final Rx<SupplierPurchaseSummary> purchaseSummary =
+      SupplierPurchaseSummary.empty.obs;
 
   // UI State
   final RxInt selectedTab = 0.obs; // 0: General, 1: Comercial, 2: Historial
@@ -89,6 +161,7 @@ class SupplierDetailController extends GetxController with SyncAutoRefreshMixin 
         },
         (loadedSupplier) {
           supplier.value = loadedSupplier;
+          unawaited(loadPurchaseSummary());
         },
       );
     } catch (e) {
@@ -103,6 +176,19 @@ class SupplierDetailController extends GetxController with SyncAutoRefreshMixin 
     } finally {
       isLoading.value = false;
     }
+  }
+
+  Future<void> loadPurchaseSummary() async {
+    final id = supplier.value?.id ?? supplierId.value;
+    if (id.isEmpty) return;
+    // Primero lo del equipo (al instante, con o sin internet)…
+    final facts = await loadOrderFacts(id);
+    if (isClosed) return;
+    purchaseSummary.value =
+        SupplierPurchaseSummary.fromOrders(facts, now: DateTime.now());
+    // …y si el servidor tiene sus estadísticas, esas mandan.
+    final server = SupplierPurchaseSummary.fromServer(await loadServerStats(id));
+    if (server != null && !isClosed) purchaseSummary.value = server;
   }
 
   Future<void> refreshSupplier() async {
@@ -221,7 +307,11 @@ class SupplierDetailController extends GetxController with SyncAutoRefreshMixin 
               colorText: Colors.green.shade800,
             );
 
-            // Volver a la lista
+            // Quitarlo de la lista antes de volver a ella.
+            if (Get.isRegistered<SuppliersController>()) {
+              Get.find<SuppliersController>()
+                  .removeSupplierFromList(supplier.value!.id);
+            }
             Get.back(result: true);
           },
         );
@@ -243,10 +333,14 @@ class SupplierDetailController extends GetxController with SyncAutoRefreshMixin 
 
   void goToEdit() {
     if (supplier.value != null) {
+      // Al volver del formulario, el detalle muestra lo editado (lo lee
+      // del equipo, ya guardado ahí con o sin internet).
       Get.toNamed(
         '/suppliers/edit/${supplier.value!.id}',
         arguments: {'supplierId': supplier.value!.id},
-      );
+      )?.then((_) {
+        if (!isClosed) loadSupplier();
+      });
     }
   }
 
@@ -348,35 +442,12 @@ class SupplierDetailController extends GetxController with SyncAutoRefreshMixin 
 
   // ==================== CONTACT HELPERS ====================
 
-  void callPhone(String phone) {
-    // TODO: Implementar llamada telefónica
-    Get.snackbar(
-      'Función no disponible',
-      'La función de llamadas será implementada próximamente',
-      snackPosition: SnackPosition.TOP,
-    );
-  }
-
-  void sendEmail(String email) {
-    // TODO: Implementar envío de email
-    Get.snackbar(
-      'Función no disponible',
-      'La función de email será implementada próximamente',
-      snackPosition: SnackPosition.TOP,
-    );
-  }
-
-  void openWebsite(String website) {
-    // TODO: Implementar apertura de sitio web
-    Get.snackbar(
-      'Función no disponible',
-      'La función de navegador será implementada próximamente',
-      snackPosition: SnackPosition.TOP,
-    );
-  }
+  // Llamar, escribir y abrir el sitio web no están disponibles en el
+  // equipo (no hay cómo abrirlos): se quitaron los botones que solo decían
+  // "próximamente".
 
   void copyToClipboard(String text) {
-    // TODO: Implementar copia al portapapeles
+    Clipboard.setData(ClipboardData(text: text));
     Get.snackbar(
       'Copiado',
       'Texto copiado al portapapeles',
@@ -434,21 +505,21 @@ class SupplierDetailController extends GetxController with SyncAutoRefreshMixin 
           'label': 'Email',
           'value': supplier.value!.email,
           'icon': Icons.email,
-          'action': () => sendEmail(supplier.value!.email!),
+          'action': () => copyToClipboard(supplier.value!.email!),
         },
       if (supplier.value!.hasPhone)
         {
           'label': 'Teléfono',
           'value': supplier.value!.phone,
           'icon': Icons.phone,
-          'action': () => callPhone(supplier.value!.phone!),
+          'action': () => copyToClipboard(supplier.value!.phone!),
         },
       if (supplier.value!.hasMobile)
         {
           'label': 'Móvil',
           'value': supplier.value!.mobile,
           'icon': Icons.smartphone,
-          'action': () => callPhone(supplier.value!.mobile!),
+          'action': () => copyToClipboard(supplier.value!.mobile!),
         },
       {
         'label': 'Moneda',

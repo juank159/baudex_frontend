@@ -163,7 +163,7 @@ class BankAccountRepositoryImpl implements BankAccountRepository {
           final isarAccount = IsarBankAccount.fromEntity(account.toEntity());
 
           await isar.writeTxn(() async {
-            await isar.isarBankAccounts.put(isarAccount);
+            await isar.isarBankAccounts.putByServerId(isarAccount);
           });
         } catch (e) {
         }
@@ -225,7 +225,7 @@ class BankAccountRepositoryImpl implements BankAccountRepository {
             final isar = IsarDatabase.instance.database;
             final isarAccount = IsarBankAccount.fromEntity(account.toEntity());
             await isar.writeTxn(() async {
-              await isar.isarBankAccounts.put(isarAccount);
+              await isar.isarBankAccounts.putByServerId(isarAccount);
             });
           } catch (e) {
           }
@@ -296,7 +296,7 @@ class BankAccountRepositoryImpl implements BankAccountRepository {
           final isar = IsarDatabase.instance.database;
           final isarAccount = IsarBankAccount.fromEntity(account.toEntity());
           await isar.writeTxn(() async {
-            await isar.isarBankAccounts.put(isarAccount);
+            await isar.isarBankAccounts.putByServerId(isarAccount);
           });
         } catch (e) {
         }
@@ -411,12 +411,15 @@ class BankAccountRepositoryImpl implements BankAccountRepository {
       );
       final account = await remoteDataSource.updateBankAccount(id, request);
 
-      // ✅ Actualizar en ISAR después de actualizar en servidor
+      // ✅ Actualizar en ISAR después de actualizar en servidor.
+      // putByServerId reemplaza la cuenta guardada: con `put` de un objeto
+      // nuevo chocaba con el índice único de serverId, el error se tragaba
+      // y la lista (que lee del equipo) seguía mostrando los datos viejos.
       try {
         final isar = IsarDatabase.instance.database;
         final isarAccount = IsarBankAccount.fromEntity(account.toEntity());
         await isar.writeTxn(() async {
-          await isar.isarBankAccounts.put(isarAccount);
+          await isar.isarBankAccounts.putByServerId(isarAccount);
         });
       } catch (e) {
       }
@@ -612,7 +615,7 @@ class BankAccountRepositoryImpl implements BankAccountRepository {
         final isar = IsarDatabase.instance.database;
         final isarAccount = IsarBankAccount.fromEntity(account.toEntity());
         await isar.writeTxn(() async {
-          await isar.isarBankAccounts.put(isarAccount);
+          await isar.isarBankAccounts.putByServerId(isarAccount);
         });
       } catch (e) {
       }
@@ -641,7 +644,7 @@ class BankAccountRepositoryImpl implements BankAccountRepository {
         final isar = IsarDatabase.instance.database;
         final isarAccount = IsarBankAccount.fromEntity(account.toEntity());
         await isar.writeTxn(() async {
-          await isar.isarBankAccounts.put(isarAccount);
+          await isar.isarBankAccounts.putByServerId(isarAccount);
         });
       } catch (e) {
       }

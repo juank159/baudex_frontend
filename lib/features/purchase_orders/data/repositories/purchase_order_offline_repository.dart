@@ -947,45 +947,9 @@ class PurchaseOrderOfflineRepository implements PurchaseOrderRepository {
     String id,
     String rejectionReason,
   ) async {
-    try {
-      final isarPurchaseOrder = await _isar.isarPurchaseOrders
-          .filter()
-          .serverIdEqualTo(id)
-          .findFirst();
-
-      if (isarPurchaseOrder == null) {
-        return Left(CacheFailure('Purchase order not found'));
-      }
-
-      if (isarPurchaseOrder.status != IsarPurchaseOrderStatus.pending) {
-        return Left(CacheFailure('Only pending purchase orders can be rejected'));
-      }
-
-      isarPurchaseOrder.status = IsarPurchaseOrderStatus.rejected;
-      isarPurchaseOrder.internalNotes = rejectionReason;
-      isarPurchaseOrder.markAsUnsynced();
-
-      await _isar.writeTxn(() async {
-        await _isar.isarPurchaseOrders.put(isarPurchaseOrder);
-      });
-
-      // Add to sync queue
-      try {
-        final syncService = Get.find<SyncService>();
-        await syncService.addOperationForCurrentUser(
-          entityType: 'PurchaseOrder',
-          entityId: id,
-          operationType: SyncOperationType.update,
-          data: {'action': 'reject', 'reason': rejectionReason},
-        );
-      } catch (e) {
-      }
-
-      await isarPurchaseOrder.items.load();
-      return Right(isarPurchaseOrder.toEntity());
-    } catch (e) {
-      return Left(CacheFailure('Error rejecting purchase order: ${e.toString()}'));
-    }
+    // "Rechazada" no existe en el servidor: no se guarda ni se encola.
+    return const Left(BusinessRuleFailure(
+        'Rechazar no está disponible: cancela la orden si no va a seguir.'));
   }
 
   @override
@@ -1294,6 +1258,8 @@ class PurchaseOrderOfflineRepository implements PurchaseOrderRepository {
         return IsarPurchaseOrderStatus.received;
       case PurchaseOrderStatus.cancelled:
         return IsarPurchaseOrderStatus.cancelled;
+      case PurchaseOrderStatus.closed:
+        return IsarPurchaseOrderStatus.closed;
     }
   }
 
@@ -1334,6 +1300,8 @@ class PurchaseOrderOfflineRepository implements PurchaseOrderRepository {
         return 'Recibida completamente';
       case IsarPurchaseOrderStatus.cancelled:
         return 'Cancelada';
+      case IsarPurchaseOrderStatus.closed:
+        return 'Cerrada';
     }
   }
 

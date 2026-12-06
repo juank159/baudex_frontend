@@ -8,6 +8,7 @@ import '../../domain/usecases/delete_expense_usecase.dart';
 import '../../domain/usecases/approve_expense_usecase.dart';
 import '../../domain/usecases/submit_expense_usecase.dart';
 import 'package:baudex_desktop/app/core/errors/automatic_work.dart';
+import 'enhanced_expenses_controller.dart';
 
 class ExpenseDetailController extends GetxController with SyncAutoRefreshMixin {
   // Dependencies
@@ -109,6 +110,7 @@ class ExpenseDetailController extends GetxController with SyncAutoRefreshMixin {
         },
         (_) {
           _showSuccess('Gasto eliminado exitosamente');
+          _listOrNull()?.removeExpenseFromList(_expenseId!);
           Get.back(result: 'deleted');
         },
       );
@@ -151,6 +153,7 @@ class ExpenseDetailController extends GetxController with SyncAutoRefreshMixin {
         (updatedExpense) {
           _showSuccess('Gasto aprobado exitosamente');
           expense.value = updatedExpense;
+          _listOrNull()?.applyExpenseChange(updatedExpense);
         },
       );
     } catch (e) {
@@ -185,6 +188,7 @@ class ExpenseDetailController extends GetxController with SyncAutoRefreshMixin {
         (updatedExpense) {
           _showSuccess('Gasto enviado para aprobación');
           expense.value = updatedExpense;
+          _listOrNull()?.applyExpenseChange(updatedExpense);
         },
       );
     } catch (e) {
@@ -193,6 +197,12 @@ class ExpenseDetailController extends GetxController with SyncAutoRefreshMixin {
       _isProcessing.value = false;
     }
   }
+
+  /// La lista de gastos (si está abierta) para reflejar el cambio al volver.
+  EnhancedExpensesController? _listOrNull() =>
+      Get.isRegistered<EnhancedExpensesController>()
+          ? Get.find<EnhancedExpensesController>()
+          : null;
 
   // Refrescar datos
   Future<void> refreshExpense() async {

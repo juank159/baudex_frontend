@@ -744,6 +744,20 @@ class FuturisticPurchaseOrderDetailScreen
                       controller.deletePurchaseOrder();
                     },
                   ),
+                // Fuera de borrador no se elimina: se cancela.
+                if (!controller.canDelete && controller.canCancel)
+                  ListTile(
+                    leading: const Icon(Icons.block,
+                        color: ElegantLightTheme.textSecondary),
+                    title: const Text(
+                      'Cancelar orden',
+                      style: TextStyle(color: ElegantLightTheme.textPrimary),
+                    ),
+                    onTap: () {
+                      Navigator.pop(context);
+                      controller.cancelPurchaseOrder();
+                    },
+                  ),
                 ListTile(
                   leading: const Icon(
                     Icons.share,

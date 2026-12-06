@@ -12,6 +12,7 @@ import '../../domain/usecases/get_expense_stats_usecase.dart';
 import '../../domain/usecases/approve_expense_usecase.dart';
 import '../../domain/usecases/submit_expense_usecase.dart';
 import 'package:baudex_desktop/app/core/errors/automatic_work.dart';
+import '../../../../app/core/utils/list_changes.dart';
 
 class EnhancedExpensesController extends GetxController {
   // Dependencies
@@ -462,6 +463,26 @@ class EnhancedExpensesController extends GetxController {
     await Future.delayed(Duration.zero);
     _isRefreshing.value = true;
     await _loadInitialData();
+  }
+
+  /// Un gasto creado o editado (con o sin internet) se ve al instante:
+  /// nuevo arriba, editado en su mismo lugar. No espera a recargar.
+  void applyExpenseChange(Expense expense, {String? replacesId}) {
+    final wasNew = !_expenses.any((e) => e.id == expense.id) &&
+        (replacesId == null || !_expenses.any((e) => e.id == replacesId));
+    _expenses.assignAll(
+      upsertFirst<Expense>(_expenses, expense, (e) => e.id, replacesId: replacesId),
+    );
+    if (wasNew) _totalItems.value++;
+    _loadStats();
+  }
+
+  /// Un gasto eliminado (p. ej. desde su detalle) sale de la lista al instante.
+  void removeExpenseFromList(String expenseId) {
+    final before = _expenses.length;
+    _expenses.assignAll(removeById<Expense>(_expenses, expenseId, (e) => e.id));
+    if (_expenses.length < before && _totalItems.value > 0) _totalItems.value--;
+    _loadStats();
   }
 
   void showExpenseDetails(String expenseId) {

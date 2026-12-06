@@ -1,6 +1,8 @@
 // lib/features/purchase_orders/presentation/controllers/purchase_orders_controller.dart
 import 'dart:async';
 import 'package:get/get.dart';
+import '../../../../app/core/utils/list_changes.dart';
+import '../../../../app/core/theme/futuristic_notifications.dart';
 import 'package:flutter/material.dart';
 import '../../../../app/core/mixins/sync_auto_refresh_mixin.dart';
 import '../../../../app/core/utils/formatters.dart';
@@ -470,17 +472,54 @@ class PurchaseOrdersController extends GetxController
     loadPurchaseOrders(forceRefresh: true);
   }
 
-  /// Actualizar una PO específica en la lista en memoria (sin re-cargar del servidor)
-  void updateOrderInList(PurchaseOrder updatedOrder) {
-    final index = purchaseOrders.indexWhere((o) => o.id == updatedOrder.id);
-    if (index >= 0) {
-      purchaseOrders[index] = updatedOrder;
+  /// Actualizar una PO específica en la lista en memoria (sin re-cargar).
+  void updateOrderInList(PurchaseOrder updatedOrder, {String? replacesId}) =>
+      applyOrderChange(updatedOrder, replacesId: replacesId);
+
+  /// Una orden creada, editada o que cambió de estado (aprobar, enviar,
+  /// recibir, cancelar) se ve al instante en la lista: nueva arriba, las
+  /// demás en su mismo lugar con su estado nuevo. Antes cada cambio de
+  /// estado vaciaba la lista y la volvía a cargar completa.
+  void applyOrderChange(PurchaseOrder order, {String? replacesId}) {
+    final wasNew = !purchaseOrders.any((o) => o.id == order.id) &&
+        (replacesId == null || !purchaseOrders.any((o) => o.id == replacesId));
+    purchaseOrders.assignAll(
+      upsertFirst<PurchaseOrder>(purchaseOrders, order, (o) => o.id,
+          replacesId: replacesId),
+    );
+    if (searchQuery.value.isEmpty) {
+      filteredPurchaseOrders.value = List.from(purchaseOrders);
     } else {
-      // Orden nueva — agregar al inicio
-      purchaseOrders.insert(0, updatedOrder);
+      filteredPurchaseOrders.value = upsertFirst<PurchaseOrder>(
+          filteredPurchaseOrders, order, (o) => o.id,
+          replacesId: replacesId);
     }
-    // Actualizar lista filtrada
-    filteredPurchaseOrders.value = List.from(purchaseOrders);
+    if (wasNew) totalItems.value++;
+    _keepCacheInStep();
+    loadStats();
+  }
+
+  /// Una orden eliminada sale de la lista al instante.
+  void removeOrderFromList(String id) {
+    final before = purchaseOrders.length;
+    purchaseOrders.assignAll(
+        removeById<PurchaseOrder>(purchaseOrders, id, (o) => o.id));
+    filteredPurchaseOrders.value =
+        removeById<PurchaseOrder>(filteredPurchaseOrders, id, (o) => o.id);
+    if (purchaseOrders.length < before && totalItems.value > 0) {
+      totalItems.value--;
+    }
+    _keepCacheInStep();
+    loadStats();
+  }
+
+  /// La caché de la lista queda igual a lo que se ve (al volver a la
+  /// pantalla no reaparece la versión vieja).
+  void _keepCacheInStep() {
+    if (currentPage.value == 1 && searchQuery.value.isEmpty && !_hasActiveFilters()) {
+      _updateCache(purchaseOrders.toList(), stats.value);
+      _needsRefreshOnNextVisit = false;
+    }
   }
 
   // ==================== FILTERING ====================
@@ -505,6 +544,26 @@ class PurchaseOrdersController extends GetxController
     currentPage.value = 1;
     purchaseOrders.clear();
     loadPurchaseOrders();
+  }
+
+  /// El filtro de proveedor que puso la ruta (p. ej. "Historial de compras"
+  /// desde el detalle de un proveedor). Este controlador vive siempre, así
+  /// que cada visita a la lista aplica (o quita) el filtro de su ruta.
+  bool _supplierFilterFromRoute = false;
+
+  void applyRouteSupplierFilter(String? supplierId) {
+    final wanted = (supplierId ?? '').trim();
+    if (wanted.isNotEmpty) {
+      if (supplierIdFilter.value == wanted) return;
+      supplierIdFilter.value = wanted;
+      _supplierFilterFromRoute = true;
+      applyFilters();
+    } else if (_supplierFilterFromRoute) {
+      // Se entró a la lista desde el menú: sin el proveedor de la vez pasada.
+      _supplierFilterFromRoute = false;
+      supplierIdFilter.value = '';
+      applyFilters();
+    }
   }
 
   void toggleFilters() {
@@ -540,6 +599,16 @@ class PurchaseOrdersController extends GetxController
   // ==================== PURCHASE ORDER ACTIONS ====================
 
   Future<void> deletePurchaseOrder(String id) async {
+    // Solo borradores: el servidor no deja eliminar una orden en curso (se
+    // cancela desde su detalle).
+    final order = purchaseOrders.firstWhereOrNull((o) => o.id == id);
+    if (order != null && !order.isDraft) {
+      FuturisticNotifications.showInfo(
+        'Solo se eliminan borradores',
+        'Para no seguir con esta orden, ábrela y usa "Cancelar".',
+      );
+      return;
+    }
     try {
       final result = await Get.dialog<bool>(
         AlertDialog(
@@ -588,8 +657,8 @@ class PurchaseOrdersController extends GetxController
               colorText: Colors.green.shade800,
             );
 
-            invalidateCache();
-            refreshPurchaseOrders();
+            // Quitarla al instante, sin vaciar y recargar toda la lista.
+            removeOrderFromList(id);
           },
         );
       }
@@ -632,13 +701,8 @@ class PurchaseOrdersController extends GetxController
             colorText: Colors.green.shade800,
           );
 
-          // Actualizar orden en la lista
-          final index = purchaseOrders.indexWhere((order) => order.id == id);
-          if (index != -1) {
-            purchaseOrders[index] = approvedOrder;
-            filteredPurchaseOrders.refresh();
-          }
-          invalidateCache();
+          // Estado nuevo en la lista al instante.
+          applyOrderChange(approvedOrder);
         },
       );
     } catch (e) {
@@ -660,14 +724,11 @@ class PurchaseOrdersController extends GetxController
     Get.toNamed('/purchase-orders/detail/$purchaseOrderId');
   }
 
-  void goToPurchaseOrderEdit(String purchaseOrderId) async {
-    final result = await Get.toNamed('/purchase-orders/edit/$purchaseOrderId');
-
-    // Refresh data when returning from edit form
-    await refreshPurchaseOrders();
-
-    if (result != null) {
-    }
+  void goToPurchaseOrderEdit(String purchaseOrderId) {
+    // El formulario deja la orden editada en la lista al guardar
+    // (applyOrderChange). Antes, además, al volver se vaciaba y recargaba
+    // toda la lista (parpadeo y espera) aunque no se hubiera guardado nada.
+    Get.toNamed('/purchase-orders/edit/$purchaseOrderId');
   }
 
   void goToCreatePurchaseOrder() {
@@ -714,6 +775,8 @@ class PurchaseOrdersController extends GetxController
         return Colors.green;
       case PurchaseOrderStatus.cancelled:
         return Colors.grey;
+      case PurchaseOrderStatus.closed:
+        return Colors.blueGrey;
     }
   }
 

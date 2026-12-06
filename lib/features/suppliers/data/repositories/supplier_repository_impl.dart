@@ -2,6 +2,8 @@
 import 'package:dartz/dartz.dart';
 import 'package:get/get.dart';
 import 'package:isar/isar.dart';
+import '../../domain/rules/supplier_edit_rules.dart';
+import '../../domain/rules/supplier_list_filters.dart';
 import '../../../../app/core/errors/failures.dart';
 import '../../../../app/core/errors/exceptions.dart';
 import '../../../../app/core/errors/server_rejection.dart';
@@ -86,8 +88,17 @@ class SupplierRepositoryImpl implements SupplierRepository {
         // Cachear los resultados
         await localDataSource.cacheSuppliers(remoteResult.data);
 
-        // Convertir models a entities
-        final suppliers = remoteResult.data.map((model) => model.toEntity()).toList();
+        // Convertir models a entities (y aplicar en el equipo los filtros
+        // que el servidor no acepta).
+        final suppliers = remoteResult.data
+            .map((model) => model.toEntity())
+            .where((s) => supplierMatchesLocalFilters(s,
+                documentType: documentType,
+                currency: currency,
+                hasEmail: hasEmail,
+                hasCreditLimit: hasCreditLimit,
+                hasDiscount: hasDiscount))
+            .toList();
 
         return Right(PaginatedResult<Supplier>(
           data: suppliers,
@@ -368,6 +379,14 @@ class SupplierRepositoryImpl implements SupplierRepository {
 
         return Right(supplierModel.toEntity());
       } on ServerException catch (e) {
+        // El servidor dijo que no (documento repetido, dato inválido, sin
+        // permiso, proveedor bloqueado…): se muestra su motivo. Antes caía
+        // al camino sin internet, decía "guardado correctamente" y la cola
+        // lo reintentaba sin fin.
+        if (isServerRejection(e.statusCode)) {
+          return Left(BusinessRuleFailure(reasonForUser(e.message,
+              fallback: 'El servidor no permitió crear el proveedor.')));
+        }
         return _createSupplierOffline(
           name: name,
           code: code,
@@ -502,6 +521,14 @@ class SupplierRepositoryImpl implements SupplierRepository {
 
         return Right(supplierModel.toEntity());
       } on ServerException catch (e) {
+        // El servidor dijo que no (documento repetido, dato inválido, sin
+        // permiso, proveedor bloqueado…): se muestra su motivo. Antes caía
+        // al camino sin internet, decía "guardado correctamente" y la cola
+        // lo reintentaba sin fin.
+        if (isServerRejection(e.statusCode)) {
+          return Left(BusinessRuleFailure(reasonForUser(e.message,
+              fallback: 'El servidor no permitió editar el proveedor.')));
+        }
         return _updateSupplierOffline(
           id: id,
           name: name,
@@ -686,6 +713,15 @@ class SupplierRepositoryImpl implements SupplierRepository {
 
   @override
   Future<Either<Failure, Supplier>> restoreSupplier(String id) async {
+    // El servidor no tiene `/suppliers/:id/restore`: no se intenta ni se
+    // deja en la cola (antes se reintentaba sin fin contra una ruta que no
+    // existe).
+    return const Left(BusinessRuleFailure(
+        'Restaurar un proveedor eliminado no está disponible.'));
+  }
+
+  // ignore: unused_element
+  Future<Either<Failure, Supplier>> _restoreSupplierLegacy(String id) async {
     if (await networkInfo.isConnected) {
       try {
         final supplierModel = await remoteDataSource.restoreSupplier(id);
@@ -1035,21 +1071,21 @@ class SupplierRepositoryImpl implements SupplierRepository {
 
       // Actualizar campos en ISAR
       if (name != null) isarSupplier.name = name;
-      if (code != null) isarSupplier.code = code;
+      if (code != null) isarSupplier.code = resolveEditedText(code, null);
       if (documentType != null) {
         isarSupplier.documentType = _mapDocumentTypeToIsar(documentType);
       }
       if (documentNumber != null) isarSupplier.documentNumber = documentNumber;
-      if (contactPerson != null) isarSupplier.contactPerson = contactPerson;
-      if (email != null) isarSupplier.email = email;
-      if (phone != null) isarSupplier.phone = phone;
-      if (mobile != null) isarSupplier.mobile = mobile;
-      if (address != null) isarSupplier.address = address;
-      if (city != null) isarSupplier.city = city;
-      if (state != null) isarSupplier.state = state;
-      if (country != null) isarSupplier.country = country;
-      if (postalCode != null) isarSupplier.postalCode = postalCode;
-      if (website != null) isarSupplier.website = website;
+      if (contactPerson != null) isarSupplier.contactPerson = resolveEditedText(contactPerson, null);
+      if (email != null) isarSupplier.email = resolveEditedText(email, null);
+      if (phone != null) isarSupplier.phone = resolveEditedText(phone, null);
+      if (mobile != null) isarSupplier.mobile = resolveEditedText(mobile, null);
+      if (address != null) isarSupplier.address = resolveEditedText(address, null);
+      if (city != null) isarSupplier.city = resolveEditedText(city, null);
+      if (state != null) isarSupplier.state = resolveEditedText(state, null);
+      if (country != null) isarSupplier.country = resolveEditedText(country, null);
+      if (postalCode != null) isarSupplier.postalCode = resolveEditedText(postalCode, null);
+      if (website != null) isarSupplier.website = resolveEditedText(website, null);
       if (status != null) {
         isarSupplier.status = _mapSupplierStatusToIsar(status);
       }
@@ -1057,7 +1093,7 @@ class SupplierRepositoryImpl implements SupplierRepository {
       if (paymentTermsDays != null) isarSupplier.paymentTermsDays = paymentTermsDays;
       if (creditLimit != null) isarSupplier.creditLimit = creditLimit;
       if (discountPercentage != null) isarSupplier.discountPercentage = discountPercentage;
-      if (notes != null) isarSupplier.notes = notes;
+      if (notes != null) isarSupplier.notes = resolveEditedText(notes, null);
 
       // Marcar como no sincronizado
       isarSupplier.markAsUnsynced();
@@ -1077,25 +1113,25 @@ class SupplierRepositoryImpl implements SupplierRepository {
       final updatedSupplier = Supplier(
         id: id,
         name: name ?? cachedSupplier.name,
-        code: code ?? cachedSupplier.code,
+        code: resolveEditedText(code, cachedSupplier.code),
         documentType: documentType ?? cachedSupplier.documentType,
         documentNumber: documentNumber ?? cachedSupplier.documentNumber,
-        contactPerson: contactPerson ?? cachedSupplier.contactPerson,
-        email: email ?? cachedSupplier.email,
-        phone: phone ?? cachedSupplier.phone,
-        mobile: mobile ?? cachedSupplier.mobile,
-        address: address ?? cachedSupplier.address,
-        city: city ?? cachedSupplier.city,
-        state: state ?? cachedSupplier.state,
-        country: country ?? cachedSupplier.country,
-        postalCode: postalCode ?? cachedSupplier.postalCode,
-        website: website ?? cachedSupplier.website,
+        contactPerson: resolveEditedText(contactPerson, cachedSupplier.contactPerson),
+        email: resolveEditedText(email, cachedSupplier.email),
+        phone: resolveEditedText(phone, cachedSupplier.phone),
+        mobile: resolveEditedText(mobile, cachedSupplier.mobile),
+        address: resolveEditedText(address, cachedSupplier.address),
+        city: resolveEditedText(city, cachedSupplier.city),
+        state: resolveEditedText(state, cachedSupplier.state),
+        country: resolveEditedText(country, cachedSupplier.country),
+        postalCode: resolveEditedText(postalCode, cachedSupplier.postalCode),
+        website: resolveEditedText(website, cachedSupplier.website),
         status: status ?? cachedSupplier.status,
         currency: currency ?? cachedSupplier.currency,
         paymentTermsDays: paymentTermsDays ?? cachedSupplier.paymentTermsDays,
         creditLimit: creditLimit ?? cachedSupplier.creditLimit,
         discountPercentage: discountPercentage ?? cachedSupplier.discountPercentage,
-        notes: notes ?? cachedSupplier.notes,
+        notes: resolveEditedText(notes, cachedSupplier.notes),
         metadata: metadata ?? cachedSupplier.metadata,
         organizationId: cachedSupplier.organizationId,
         createdAt: cachedSupplier.createdAt,

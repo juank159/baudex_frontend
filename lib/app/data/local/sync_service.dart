@@ -5248,23 +5248,11 @@ class SyncService extends GetxService {
                   );
                 },
                 (supplier) {
-                  finalData = {
-                    'name': supplier.name,
-                    'contactPerson': supplier.contactPerson,
-                    'email': supplier.email,
-                    'phone': supplier.phone,
-                    'mobile': supplier.mobile,
-                    'address': supplier.address,
-                    'city': supplier.city,
-                    'state': supplier.state,
-                    'country': supplier.country,
-                    'postalCode': supplier.postalCode,
-                    'documentNumber': supplier.documentNumber,
-                    'website': supplier.website,
-                    'notes': supplier.notes,
-                    'paymentTermsDays': supplier.paymentTermsDays,
-                    'creditLimit': supplier.creditLimit,
-                  };
+                  // TODO lo guardado (tipo de documento, código, estado,
+                  // moneda, descuento…). Antes faltaba `documentType` y el
+                  // envío fallaba siempre.
+                  finalData =
+                      CreateSupplierRequestModel.fromSupplier(supplier).toJson();
                   AppLogger.d(
                     'Datos actuales obtenidos de ISAR para proveedor: ${supplier.name}',
                     tag: 'SYNC',
@@ -5378,8 +5366,9 @@ class SyncService extends GetxService {
             );
             AppLogger.i('Estado de proveedor actualizado en servidor: $status', tag: 'SYNC');
           } else if (action == 'restore') {
-            await remoteDataSource.restoreSupplier(operation.entityId);
-            AppLogger.i('Proveedor restaurado en servidor', tag: 'SYNC');
+            // Ruta inexistente en el servidor: versiones viejas la
+            // encolaban. Se descarta en vez de reintentarla sin fin.
+            AppLogger.w('Restaurar proveedor no existe en el servidor: se descarta', tag: 'SYNC');
           } else {
             final updateRequest = UpdateSupplierRequestModel.fromJson(data);
             await remoteDataSource.updateSupplier(
@@ -7902,11 +7891,9 @@ class SyncService extends GetxService {
                 AppLogger.i('Orden de compra aprobada en servidor', tag: 'SYNC');
                 break;
               case 'reject':
-                await remoteDataSource.rejectPurchaseOrder(
-                  operation.entityId,
-                  data['reason'] as String? ?? '',
-                );
-                AppLogger.i('Orden de compra rechazada en servidor', tag: 'SYNC');
+                // El servidor no tiene "rechazar" (ni la ruta /reject):
+                // versiones viejas lo encolaban. Se descarta.
+                AppLogger.w('Rechazar orden no existe en el servidor: se descarta', tag: 'SYNC');
                 break;
               case 'send':
                 await remoteDataSource.sendPurchaseOrder(

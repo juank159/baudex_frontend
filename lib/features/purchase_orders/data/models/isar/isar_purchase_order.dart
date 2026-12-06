@@ -340,6 +340,8 @@ class IsarPurchaseOrder {
         return IsarPurchaseOrderStatus.received;
       case PurchaseOrderStatus.cancelled:
         return IsarPurchaseOrderStatus.cancelled;
+      case PurchaseOrderStatus.closed:
+        return IsarPurchaseOrderStatus.closed;
     }
   }
 
@@ -361,6 +363,8 @@ class IsarPurchaseOrder {
         return PurchaseOrderStatus.received;
       case IsarPurchaseOrderStatus.cancelled:
         return PurchaseOrderStatus.cancelled;
+      case IsarPurchaseOrderStatus.closed:
+        return PurchaseOrderStatus.closed;
     }
   }
 
@@ -409,6 +413,8 @@ class IsarPurchaseOrder {
         return IsarPurchaseOrderStatus.received;
       case 'cancelled':
         return IsarPurchaseOrderStatus.cancelled;
+      case 'closed':
+        return IsarPurchaseOrderStatus.closed;
       default:
         return IsarPurchaseOrderStatus.draft;
     }

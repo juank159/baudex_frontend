@@ -63,6 +63,8 @@ class _FuturisticStatusChipState extends State<FuturisticStatusChip>
       case PurchaseOrderStatus.rejected:
       case PurchaseOrderStatus.cancelled:
         return ElegantLightTheme.errorGradient;
+      case PurchaseOrderStatus.closed:
+        return ElegantLightTheme.infoGradient;
     }
   }
 
@@ -84,6 +86,8 @@ class _FuturisticStatusChipState extends State<FuturisticStatusChip>
         return Icons.cancel;
       case PurchaseOrderStatus.cancelled:
         return Icons.block;
+      case PurchaseOrderStatus.closed:
+        return Icons.lock_outline;
     }
   }
 

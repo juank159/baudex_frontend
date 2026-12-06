@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../../../app/core/models/pagination_meta.dart';
 import '../../../../app/core/mixins/cache_first_mixin.dart';
 import '../../../../app/core/mixins/sync_auto_refresh_mixin.dart';
+import '../../../../app/core/utils/list_changes.dart';
 import '../../../../app/core/utils/formatters.dart';
 import '../../../../app/core/usecases/usecase.dart';
 import '../../domain/entities/supplier.dart';
@@ -469,9 +470,10 @@ class SuppliersController extends GetxController
               colorText: Colors.green.shade800,
             );
 
-            // Recargar lista
-            invalidateCache();
-            refreshSuppliers();
+            // Quitarlo de la lista al instante. Antes llamaba a
+            // refreshSuppliers() con isLoading en true y ese refresco no
+            // hacía nada: el proveedor seguía en la lista.
+            removeSupplierFromList(id);
           },
         );
       }
@@ -488,15 +490,39 @@ class SuppliersController extends GetxController
     }
   }
 
-  /// Actualizar un supplier en la lista (después de crear/editar)
+  /// Un proveedor creado o editado (con o sin internet) se ve al instante
+  /// al volver a la lista: nuevo arriba, editado en su mismo lugar. Antes
+  /// el formulario solo invalidaba la caché y nadie recargaba la lista.
   void updateSupplierInList(Supplier updatedSupplier) {
-    final index = suppliers.indexWhere((s) => s.id == updatedSupplier.id);
-    if (index >= 0) {
-      suppliers[index] = updatedSupplier;
+    final wasNew = !suppliers.any((s) => s.id == updatedSupplier.id);
+    suppliers.assignAll(
+      upsertFirst<Supplier>(suppliers, updatedSupplier, (s) => s.id),
+    );
+    if (searchQuery.value.isEmpty) {
+      filteredSuppliers.value = List.from(suppliers);
     } else {
-      suppliers.insert(0, updatedSupplier);
+      filteredSuppliers.value =
+          upsertFirst<Supplier>(filteredSuppliers, updatedSupplier, (s) => s.id);
     }
-    filteredSuppliers.value = List.from(suppliers);
+    if (wasNew) totalItems.value++;
+    if (currentPage.value == 1 && searchQuery.value.isEmpty && !_hasActiveFilters()) {
+      updateCache(suppliers.toList(), stats: stats.value);
+    }
+    loadStats();
+  }
+
+  /// Un proveedor eliminado sale de la lista al instante (también desde su
+  /// detalle, que antes volvía a una lista que aún lo mostraba).
+  void removeSupplierFromList(String id) {
+    final before = suppliers.length;
+    suppliers.assignAll(removeById<Supplier>(suppliers, id, (s) => s.id));
+    filteredSuppliers.value =
+        removeById<Supplier>(filteredSuppliers, id, (s) => s.id);
+    if (suppliers.length < before && totalItems.value > 0) totalItems.value--;
+    if (currentPage.value == 1 && searchQuery.value.isEmpty && !_hasActiveFilters()) {
+      updateCache(suppliers.toList(), stats: stats.value);
+    }
+    loadStats();
   }
 
   // ==================== NAVIGATION ====================

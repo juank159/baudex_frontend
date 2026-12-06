@@ -449,24 +449,10 @@ class PurchaseOrderRepositoryImpl implements PurchaseOrderRepository {
     String id,
     String rejectionReason,
   ) async {
-    if (await networkInfo.isConnected) {
-      try {
-        final rejectedPurchaseOrder = await remoteDataSource.rejectPurchaseOrder(id, rejectionReason);
-        await localDataSource.cachePurchaseOrder(rejectedPurchaseOrder);
-        return Right(rejectedPurchaseOrder.toEntity());
-      } on ServerException catch (e) {
-        // El servidor respondió y rechazó la acción (4xx): se muestra el
-        // motivo. Guardarla como pendiente solo la haría fallar otra vez
-        // (y en recepciones sumaba stock en el equipo que el servidor nunca
-        // aceptó). Solo se encola si no hubo respuesta o el servidor falló.
-        if (_isRejection(e)) return Left(ServerFailure(e.message));
-        return _changeStatusOffline(id, 'rejected', 'reject', reason: rejectionReason);
-      } catch (e) {
-        return _changeStatusOffline(id, 'rejected', 'reject', reason: rejectionReason);
-      }
-    } else {
-      return _changeStatusOffline(id, 'rejected', 'reject', reason: rejectionReason);
-    }
+    // El servidor no tiene el estado "rechazada" ni la ruta /reject: no se
+    // intenta ni se encola. Para no seguir con una orden, se cancela.
+    return const Left(BusinessRuleFailure(
+        'Rechazar no está disponible: cancela la orden si no va a seguir.'));
   }
 
   @override
@@ -1231,7 +1217,9 @@ class PurchaseOrderRepositoryImpl implements PurchaseOrderRepository {
           operationType: SyncOperationType.update,
           data: {
             if (params.supplierId != null) 'supplierId': params.supplierId,
-            if (params.status != null) 'status': params.status!.name,
+            // Por PATCH el servidor solo acepta borrador → pendiente; aprobar,
+            // enviar, recibir y cancelar van por sus propias rutas.
+            if (params.status == PurchaseOrderStatus.pending) 'status': params.status!.name,
             if (params.priority != null) 'priority': params.priority!.name,
             if (params.orderDate != null) 'orderDate': params.orderDate!.toIso8601String(),
             if (params.expectedDeliveryDate != null) 'expectedDeliveryDate': params.expectedDeliveryDate!.toIso8601String(),

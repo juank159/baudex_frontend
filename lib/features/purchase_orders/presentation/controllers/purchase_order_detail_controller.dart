@@ -243,21 +243,12 @@ class PurchaseOrderDetailController extends GetxController
             Get.back();
           }
 
-          // Navegar de vuelta a la lista de órdenes de compra y refrescar
-          Future.delayed(const Duration(milliseconds: 500), () {
-            if (!isClosed) {
-              // Refrescar el controlador de la lista si existe
-              try {
-                final listController = Get.find<PurchaseOrdersController>();
-                listController.refreshAfterOrderChange(
-                  purchaseOrder.value!.id,
-                  isUpdate: true,
-                );
-              } catch (e) {
-              }
-              Get.back();
-            }
-          });
+          // La lista y el detalle muestran el estado nuevo al instante. Antes,
+          // medio segundo después se recargaba toda la lista y se cerraba el
+          // detalle: para el siguiente paso (enviar) había que volver a
+          // abrir la orden, y en "Aprobar y enviar" el detalle se cerraba
+          // mientras el envío seguía en curso.
+          _reflectInList(updatedPurchaseOrder);
         },
       );
     } catch (e) {
@@ -330,15 +321,8 @@ class PurchaseOrderDetailController extends GetxController
         (updatedPurchaseOrder) {
           purchaseOrder.value = updatedPurchaseOrder;
 
-          // Refrescar el controlador de la lista si existe
-          try {
-            final listController = Get.find<PurchaseOrdersController>();
-            listController.refreshAfterOrderChange(
-              purchaseOrder.value!.id,
-              isUpdate: true,
-            );
-          } catch (e) {
-          }
+          // Estado nuevo en la lista al instante (sin vaciarla y recargarla).
+          _reflectInList(purchaseOrder.value!);
 
           // Cerrar cualquier diálogo abierto
           if (Get.isDialogOpen == true) {
@@ -442,42 +426,12 @@ class PurchaseOrderDetailController extends GetxController
             colorText: Colors.green.shade800,
           );
 
-          // Si la orden está completamente recibida, mostrar mensaje adicional
-          if (updatedPurchaseOrder.isReceived) {
-            Future.delayed(const Duration(milliseconds: 2000), () {
-              Get.snackbar(
-                'Estado Actualizado',
-                'La orden ha sido marcada como completamente recibida',
-                snackPosition: SnackPosition.TOP,
-                backgroundColor: Colors.blue.shade100,
-                colorText: Colors.blue.shade800,
-                duration: const Duration(seconds: 3),
-              );
-            });
-          }
-
-          // Refrescar el controlador de la lista si existe
-          try {
-            final listController = Get.find<PurchaseOrdersController>();
-            listController.refreshAfterOrderChange(
-              updatedPurchaseOrder.id,
-              isUpdate: true,
-            );
-          } catch (e) {
-          }
-
-          // Refrescar la orden actual para obtener el estado más reciente del servidor
-          Future.delayed(const Duration(milliseconds: 500), () async {
-            await refreshPurchaseOrder();
-          });
-
-          // Navegar de vuelta al listado de órdenes de compra con un pequeño delay
-          // para asegurar que los snackbars se muestren correctamente
-          Future.delayed(const Duration(milliseconds: 1500), () {
-            if (!isClosed) {
-              Get.back();
-            }
-          });
+          // Estado nuevo en la lista al instante (sin vaciarla y recargarla).
+          // El detalle queda abierto con el estado nuevo que ya devolvió la
+          // recepción. Antes: segundo aviso a los 2 s, recarga con esqueleto
+          // a los 0,5 s y cierre automático a los 1,5 s (con una consulta
+          // extra cuando la pantalla ya se había cerrado).
+          _reflectInList(updatedPurchaseOrder);
         },
       );
     } catch (e) {
@@ -634,6 +588,12 @@ class PurchaseOrderDetailController extends GetxController
 
   Future<void> updatePurchaseOrderStatus(PurchaseOrderStatus newStatus) async {
     if (purchaseOrder.value == null) return;
+    // Por edición (PATCH) el servidor solo acepta borrador → pendiente. Los
+    // demás cambios tienen su botón (aprobar, enviar, recibir, cancelar).
+    if (!(purchaseOrder.value!.isDraft &&
+        newStatus == PurchaseOrderStatus.pending)) {
+      return;
+    }
 
     try {
       isUpdatingStatus.value = true;
@@ -658,15 +618,8 @@ class PurchaseOrderDetailController extends GetxController
         (updatedPurchaseOrder) {
           purchaseOrder.value = updatedPurchaseOrder;
 
-          // Refrescar el controlador de la lista si existe
-          try {
-            final listController = Get.find<PurchaseOrdersController>();
-            listController.refreshAfterOrderChange(
-              purchaseOrder.value!.id,
-              isUpdate: true,
-            );
-          } catch (e) {
-          }
+          // Estado nuevo en la lista al instante (sin vaciarla y recargarla).
+          _reflectInList(purchaseOrder.value!);
 
           Get.snackbar(
             'Éxito',
@@ -744,7 +697,11 @@ class PurchaseOrderDetailController extends GetxController
               colorText: Colors.green.shade800,
             );
 
-            // Volver a la lista
+            // Quitarla de la lista antes de volver a ella (antes seguía ahí).
+            if (Get.isRegistered<PurchaseOrdersController>()) {
+              Get.find<PurchaseOrdersController>()
+                  .removeOrderFromList(purchaseOrder.value!.id);
+            }
             Get.back(result: true);
           },
         );
@@ -834,15 +791,8 @@ class PurchaseOrderDetailController extends GetxController
           (cancelledOrder) {
             purchaseOrder.value = cancelledOrder;
 
-            // Refrescar el controlador de la lista si existe
-            try {
-              final listController = Get.find<PurchaseOrdersController>();
-              listController.refreshAfterOrderChange(
-                purchaseOrder.value!.id,
-                isUpdate: true,
-              );
-            } catch (e) {
-            }
+            // Estado nuevo en la lista al instante (sin vaciarla y recargarla).
+            _reflectInList(purchaseOrder.value!);
 
             Get.snackbar(
               'Orden Cancelada',
@@ -865,6 +815,14 @@ class PurchaseOrderDetailController extends GetxController
     } finally {
       isUpdatingStatus.value = false;
     }
+  }
+
+  /// Lleva la orden con su estado nuevo a la lista (si está abierta).
+  void _reflectInList(PurchaseOrder order) {
+    if (!Get.isRegistered<PurchaseOrdersController>()) return;
+    try {
+      Get.find<PurchaseOrdersController>().applyOrderChange(order);
+    } catch (_) {}
   }
 
   // ==================== FARMACIA ====================
@@ -1065,6 +1023,8 @@ class PurchaseOrderDetailController extends GetxController
         return Colors.green;
       case PurchaseOrderStatus.cancelled:
         return Colors.grey;
+      case PurchaseOrderStatus.closed:
+        return Colors.blueGrey;
     }
   }
 
@@ -1086,6 +1046,8 @@ class PurchaseOrderDetailController extends GetxController
         return Icons.inventory;
       case PurchaseOrderStatus.cancelled:
         return Icons.block;
+      case PurchaseOrderStatus.closed:
+        return Icons.lock_outline;
     }
   }
 
@@ -1125,9 +1087,11 @@ class PurchaseOrderDetailController extends GetxController
   bool get canEdit =>
       hasPurchaseOrder && purchaseOrder.value!.canEdit && !isLoading.value;
 
+  /// Eliminar solo en borrador (el servidor rechaza eliminar en otros
+  /// estados). Para no seguir con una orden ya en curso: Cancelar.
   bool get canDelete =>
       hasPurchaseOrder &&
-      purchaseOrder.value!.canEdit &&
+      purchaseOrder.value!.isDraft &&
       !isLoading.value &&
       !isDeleting.value;
 

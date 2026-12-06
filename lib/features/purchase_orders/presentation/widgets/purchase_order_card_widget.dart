@@ -316,6 +316,8 @@ class PurchaseOrderCardWidget extends StatelessWidget {
         return Colors.green;
       case PurchaseOrderStatus.cancelled:
         return Colors.red;
+      case PurchaseOrderStatus.closed:
+        return Colors.blueGrey;
     }
   }
 
@@ -337,6 +339,8 @@ class PurchaseOrderCardWidget extends StatelessWidget {
         return 'Recibida';
       case PurchaseOrderStatus.cancelled:
         return 'Cancelada';
+      case PurchaseOrderStatus.closed:
+        return 'Cerrada';
     }
   }
 

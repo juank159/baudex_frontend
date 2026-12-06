@@ -1036,6 +1036,8 @@ class _AdvancedStatsWidgetState extends State<AdvancedStatsWidget>
       case PurchaseOrderStatus.rejected:
       case PurchaseOrderStatus.cancelled:
         return 0.20;
+      case PurchaseOrderStatus.closed:
+        return 0.95;
     }
   }
 

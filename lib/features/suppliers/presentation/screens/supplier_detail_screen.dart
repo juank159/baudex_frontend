@@ -258,36 +258,6 @@ class SupplierDetailScreen extends GetView<SupplierDetailController> {
 
                   // Estado - alineado a la derecha
                   _buildCompactStatusBadge(supplier.status),
-
-                  const SizedBox(width: 12),
-
-                  // Botones de acción
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (supplier.hasEmail)
-                        _buildCompactActionButton(
-                          Icons.email_outlined,
-                          () => controller.sendEmail(supplier.email!),
-                        ),
-                      if (supplier.hasPhone || supplier.hasMobile) ...[
-                        const SizedBox(width: 6),
-                        _buildCompactActionButton(
-                          Icons.phone_outlined,
-                          () => controller.callPhone(
-                            supplier.phone ?? supplier.mobile!,
-                          ),
-                        ),
-                      ],
-                      if (supplier.website != null) ...[
-                        const SizedBox(width: 6),
-                        _buildCompactActionButton(
-                          Icons.language_outlined,
-                          () => controller.openWebsite(supplier.website!),
-                        ),
-                      ],
-                    ],
-                  ),
                 ],
               ),
             );
@@ -318,26 +288,6 @@ class SupplierDetailScreen extends GetView<SupplierDetailController> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildCompactActionButton(IconData icon, VoidCallback onPressed) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.2),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onPressed,
-          borderRadius: BorderRadius.circular(8),
-          child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: Icon(icon, color: Colors.white, size: 18),
-          ),
-        ),
       ),
     );
   }
@@ -461,7 +411,7 @@ class SupplierDetailScreen extends GetView<SupplierDetailController> {
               children: [
                 _buildTabHeader('General', 0, Icons.info),
                 _buildTabHeader('Comercial', 1, Icons.business),
-                _buildTabHeader('Actividad', 2, Icons.history),
+                _buildTabHeader('Acciones', 2, Icons.bolt),
               ],
             ),
           ],
@@ -591,7 +541,7 @@ class SupplierDetailScreen extends GetView<SupplierDetailController> {
                           'Email',
                           supplier.email!,
                           Icons.email,
-                          onTap: () => controller.sendEmail(supplier.email!),
+                          onTap: () => controller.copyToClipboard(supplier.email!),
                           isClickable: true,
                         ),
                       if (supplier.hasPhone)
@@ -599,7 +549,7 @@ class SupplierDetailScreen extends GetView<SupplierDetailController> {
                           'Teléfono',
                           supplier.phone!,
                           Icons.phone,
-                          onTap: () => controller.callPhone(supplier.phone!),
+                          onTap: () => controller.copyToClipboard(supplier.phone!),
                           isClickable: true,
                         ),
                       if (supplier.hasMobile)
@@ -607,7 +557,7 @@ class SupplierDetailScreen extends GetView<SupplierDetailController> {
                           'Móvil',
                           supplier.mobile!,
                           Icons.smartphone,
-                          onTap: () => controller.callPhone(supplier.mobile!),
+                          onTap: () => controller.copyToClipboard(supplier.mobile!),
                           isClickable: true,
                         ),
                       if (supplier.website != null)
@@ -615,8 +565,8 @@ class SupplierDetailScreen extends GetView<SupplierDetailController> {
                           'Sitio Web',
                           supplier.website!,
                           Icons.language,
-                          onTap:
-                              () => controller.openWebsite(supplier.website!),
+                          onTap: () =>
+                              controller.copyToClipboard(supplier.website!),
                           isClickable: true,
                         ),
                     ],
@@ -967,34 +917,39 @@ class SupplierDetailScreen extends GetView<SupplierDetailController> {
 
                 SizedBox(height: sectionSpacing),
 
-                // Estadísticas de compras
-                _buildElegantSection(
-                  'Estadísticas',
-                  Icons.analytics,
-                  ElegantLightTheme.infoGradient,
-                  [
-                    _buildElegantInfoRow(
-                      'Total de órdenes',
-                      '0',
-                      Icons.shopping_cart,
-                    ), // TODO: Implementar con datos reales
-                    _buildElegantInfoRow(
-                      'Total comprado',
-                      controller.formatCurrency(0.0),
-                      Icons.monetization_on,
-                    ),
-                    _buildElegantInfoRow(
-                      'Última compra',
-                      'N/A',
-                      Icons.calendar_today,
-                    ),
-                    _buildElegantInfoRow(
-                      'Promedio mensual',
-                      controller.formatCurrency(0.0),
-                      Icons.trending_up,
-                    ),
-                  ],
-                ),
+                // Resumen de compras: con las órdenes guardadas en el equipo
+                // (con o sin internet). Antes eran ceros fijos.
+                Obx(() {
+                  final summary = controller.purchaseSummary.value;
+                  final last = summary.lastPurchaseAt;
+                  return _buildElegantSection(
+                    'Estadísticas',
+                    Icons.analytics,
+                    ElegantLightTheme.infoGradient,
+                    [
+                      _buildElegantInfoRow(
+                        'Total de órdenes',
+                        '${summary.totalOrders}',
+                        Icons.shopping_cart,
+                      ),
+                      _buildElegantInfoRow(
+                        'Total comprado',
+                        controller.formatCurrency(summary.totalPurchased),
+                        Icons.monetization_on,
+                      ),
+                      _buildElegantInfoRow(
+                        'Última compra',
+                        last == null ? 'Sin compras' : controller.formatDate(last),
+                        Icons.calendar_today,
+                      ),
+                      _buildElegantInfoRow(
+                        'Promedio mensual',
+                        controller.formatCurrency(summary.monthlyAverage),
+                        Icons.trending_up,
+                      ),
+                    ],
+                  );
+                }),
 
                 if (supplier.notes != null) ...[
                   SizedBox(height: sectionSpacing),
@@ -1055,56 +1010,6 @@ class SupplierDetailScreen extends GetView<SupplierDetailController> {
               // Botones de acción
               _buildElegantActionButtons(),
 
-              SizedBox(height: isSmall ? 8.0 : 12.0),
-
-              // Historial (placeholder) - compacto
-              Container(
-                padding: EdgeInsets.all(isSmall ? 16.0 : 24.0),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(isSmall ? 10.0 : 12.0),
-                  boxShadow: ElegantLightTheme.elevatedShadow,
-                ),
-                child: Column(
-                  children: [
-                    Container(
-                      padding: EdgeInsets.all(isSmall ? 12.0 : 16.0),
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [
-                            ElegantLightTheme.textTertiary.withOpacity(0.1),
-                            ElegantLightTheme.textTertiary.withOpacity(0.05),
-                          ],
-                        ),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        Icons.history,
-                        size: isSmall ? 40.0 : 50.0,
-                        color: ElegantLightTheme.textTertiary,
-                      ),
-                    ),
-                    SizedBox(height: isSmall ? 8.0 : 12.0),
-                    Text(
-                      'Historial de actividad',
-                      style: TextStyle(
-                        fontSize: isSmall ? 16.0 : 18.0,
-                        fontWeight: FontWeight.bold,
-                        color: ElegantLightTheme.textPrimary,
-                      ),
-                    ),
-                    SizedBox(height: isSmall ? 4.0 : 6.0),
-                    Text(
-                      'El historial de órdenes de compra y actividad del proveedor aparecerá aquí.',
-                      style: TextStyle(
-                        color: ElegantLightTheme.textSecondary,
-                        fontSize: isSmall ? 12.0 : 13.0,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                ),
-              ),
             ],
           ),
         );

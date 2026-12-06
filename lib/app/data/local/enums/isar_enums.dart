@@ -323,6 +323,10 @@ enum IsarPurchaseOrderStatus {
   received,
   @Name('cancelled')
   cancelled,
+  // Cerrada: existe en el servidor. Va al final y se guarda por nombre, así
+  // que lo ya guardado en el equipo se sigue leyendo igual.
+  @Name('closed')
+  closed,
 }
 
 @Name('PurchaseOrderPriority')

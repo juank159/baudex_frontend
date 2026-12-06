@@ -30,6 +30,7 @@ bool isDeleteRejection(int? statusCode) =>
 /// HTTP le antepone al mensaje del servidor ("Solicitud incorrecta: …").
 String reasonForUser(String message, {String fallback = 'No se pudo completar la operación.'}) {
   final clean = message
+      .replaceFirst(RegExp(r'^\[\d{3}\]\s*'), '')
       .replaceFirst(
         RegExp(r'^(Solicitud incorrecta|Conflicto|Recurso no encontrado|'
             r'Error interno del servidor|Datos inválidos|No encontrado|Error del servidor|Error): '),

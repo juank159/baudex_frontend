@@ -1,6 +1,7 @@
 // lib/features/suppliers/data/models/update_supplier_request_model.dart
 import 'package:json_annotation/json_annotation.dart';
 import '../../domain/usecases/update_supplier_usecase.dart';
+import '../../domain/rules/supplier_edit_rules.dart';
 
 part 'update_supplier_request_model.g.dart';
 
@@ -55,35 +56,31 @@ class UpdateSupplierRequestModel {
   factory UpdateSupplierRequestModel.fromJson(Map<String, dynamic> json) =>
       _$UpdateSupplierRequestModelFromJson(json);
 
-  Map<String, dynamic> toJson() {
-    final Map<String, dynamic> data = {};
-
-    // Solo incluir campos que no son nulos
-    if (name != null) data['name'] = name;
-    if (code != null) data['code'] = code;
-    if (documentType != null) data['documentType'] = documentType;
-    if (documentNumber != null) data['documentNumber'] = documentNumber;
-    if (contactPerson != null) data['contactPerson'] = contactPerson;
-    if (email != null) data['email'] = email;
-    if (phone != null) data['phone'] = phone;
-    if (mobile != null) data['mobile'] = mobile;
-    if (address != null) data['address'] = address;
-    if (city != null) data['city'] = city;
-    if (state != null) data['state'] = state;
-    if (country != null) data['country'] = country;
-    if (postalCode != null) data['postalCode'] = postalCode;
-    if (website != null) data['website'] = website;
-    if (status != null) data['status'] = status;
-    if (currency != null) data['currency'] = currency;
-    if (paymentTermsDays != null) data['paymentTermsDays'] = paymentTermsDays;
-    if (creditLimit != null) data['creditLimit'] = creditLimit;
-    if (discountPercentage != null)
-      data['discountPercentage'] = discountPercentage;
-    if (notes != null) data['notes'] = notes;
-    if (metadata != null) data['metadata'] = metadata;
-
-    return data;
-  }
+  /// Solo lo que cambió. Un campo opcional que llega vacío ('') es un dato
+  /// que el usuario borró: se manda `null` explícito para que se borre.
+  Map<String, dynamic> toJson() => supplierUpdateBody({
+        'name': name,
+        'code': code,
+        'documentType': documentType,
+        'documentNumber': documentNumber,
+        'contactPerson': contactPerson,
+        'email': email,
+        'phone': phone,
+        'mobile': mobile,
+        'address': address,
+        'city': city,
+        'state': state,
+        'country': country,
+        'postalCode': postalCode,
+        'website': website,
+        'status': status,
+        'currency': currency,
+        'paymentTermsDays': paymentTermsDays,
+        'creditLimit': creditLimit,
+        'discountPercentage': discountPercentage,
+        'notes': notes,
+        'metadata': metadata,
+      });
 
   // Constructor desde parámetros del caso de uso
   factory UpdateSupplierRequestModel.fromParams(UpdateSupplierParams params) {

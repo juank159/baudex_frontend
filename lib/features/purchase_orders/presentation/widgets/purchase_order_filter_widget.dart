@@ -906,6 +906,8 @@ class PurchaseOrderFilterWidget extends GetView<PurchaseOrdersController> {
         return Colors.green;
       case PurchaseOrderStatus.cancelled:
         return Colors.grey;
+      case PurchaseOrderStatus.closed:
+        return Colors.blueGrey;
     }
   }
 
@@ -927,6 +929,8 @@ class PurchaseOrderFilterWidget extends GetView<PurchaseOrdersController> {
         return Icons.inventory;
       case PurchaseOrderStatus.cancelled:
         return Icons.block;
+      case PurchaseOrderStatus.closed:
+        return Icons.lock_outline;
     }
   }
 
@@ -948,6 +952,8 @@ class PurchaseOrderFilterWidget extends GetView<PurchaseOrdersController> {
         return 'Recibida';
       case PurchaseOrderStatus.cancelled:
         return 'Cancelada';
+      case PurchaseOrderStatus.closed:
+        return 'Cerrada';
     }
   }
 

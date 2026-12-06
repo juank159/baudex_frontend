@@ -77,6 +77,7 @@ import 'package:baudex_desktop/features/suppliers/presentation/screens/suppliers
 import 'package:baudex_desktop/features/suppliers/presentation/screens/supplier_detail_screen.dart';
 import 'package:baudex_desktop/features/suppliers/presentation/screens/supplier_form_screen.dart';
 import 'package:baudex_desktop/features/purchase_orders/presentation/bindings/purchase_orders_binding.dart';
+import 'package:baudex_desktop/features/purchase_orders/presentation/controllers/purchase_orders_controller.dart';
 import 'package:baudex_desktop/features/purchase_orders/presentation/bindings/purchase_order_form_binding.dart';
 import 'package:baudex_desktop/features/purchase_orders/presentation/screens/purchase_orders_list_screen.dart';
 import 'package:baudex_desktop/features/purchase_orders/presentation/screens/futuristic_purchase_order_detail_screen.dart';
@@ -627,7 +628,14 @@ class AppPages {
     GetPage(
       name: AppRoutes.purchaseOrders,
       page: () => const PurchaseOrdersListScreen(),
-      binding: PurchaseOrdersBinding(),
+      binding: BindingsBuilder(() {
+        PurchaseOrdersBinding().dependencies();
+        // "Historial de compras" de un proveedor abre esta lista con su id:
+        // antes se ignoraba y se veían las órdenes de todos los proveedores.
+        final args = Get.arguments;
+        final supplierId = args is Map ? args['supplierId']?.toString() : null;
+        Get.find<PurchaseOrdersController>().applyRouteSupplierFilter(supplierId);
+      }),
       transition: Transition.fade,
       transitionDuration: const Duration(milliseconds: 300),
       // middlewares: [AuthMiddleware()],

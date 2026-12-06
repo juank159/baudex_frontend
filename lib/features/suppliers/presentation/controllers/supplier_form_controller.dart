@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../../app/core/utils/number_input_formatter.dart';
 import '../../../../app/data/local/sync_service.dart';
 import '../controllers/suppliers_controller.dart';
+import '../../domain/rules/supplier_edit_rules.dart';
 import '../../domain/entities/supplier.dart';
 import '../../domain/usecases/create_supplier_usecase.dart';
 import '../../domain/usecases/update_supplier_usecase.dart';
@@ -508,9 +509,10 @@ class SupplierFormController extends GetxController {
         );
       },
       (createdSupplier) {
-        // Invalidar cache para que el listado refresque al volver
+        // La lista lo muestra al volver, sin refrescar a mano (antes solo se
+        // invalidaba la caché y la lista seguía mostrando lo de antes).
         if (Get.isRegistered<SuppliersController>()) {
-          Get.find<SuppliersController>().invalidateCache();
+          Get.find<SuppliersController>().updateSupplierInList(createdSupplier);
         }
 
         // Navegar primero, luego snackbar (se muestra en el listado)
@@ -530,55 +532,35 @@ class SupplierFormController extends GetxController {
   Future<void> _updateSupplier() async {
     if (supplier.value == null) return;
 
+    // Un campo opcional que quedó vacío se manda vacío: el repositorio lo
+    // borra (antes el vacío era "no cambiar" y no se podía quitar).
     final params = UpdateSupplierParams(
       id: supplier.value!.id,
       name: nameController.text.trim(),
       code:
-          codeController.text.trim().isNotEmpty
-              ? codeController.text.trim()
-              : null,
+          editedText(codeController.text),
       documentType: documentType.value!,
       documentNumber: documentNumberController.text.trim(),
       contactPerson:
-          contactPersonController.text.trim().isNotEmpty
-              ? contactPersonController.text.trim()
-              : null,
+          editedText(contactPersonController.text),
       email:
-          emailController.text.trim().isNotEmpty
-              ? emailController.text.trim()
-              : null,
+          editedText(emailController.text),
       phone:
-          phoneController.text.trim().isNotEmpty
-              ? phoneController.text.trim()
-              : null,
+          editedText(phoneController.text),
       mobile:
-          mobileController.text.trim().isNotEmpty
-              ? mobileController.text.trim()
-              : null,
+          editedText(mobileController.text),
       address:
-          addressController.text.trim().isNotEmpty
-              ? addressController.text.trim()
-              : null,
+          editedText(addressController.text),
       city:
-          cityController.text.trim().isNotEmpty
-              ? cityController.text.trim()
-              : null,
+          editedText(cityController.text),
       state:
-          stateController.text.trim().isNotEmpty
-              ? stateController.text.trim()
-              : null,
+          editedText(stateController.text),
       country:
-          countryController.text.trim().isNotEmpty
-              ? countryController.text.trim()
-              : null,
+          editedText(countryController.text),
       postalCode:
-          postalCodeController.text.trim().isNotEmpty
-              ? postalCodeController.text.trim()
-              : null,
+          editedText(postalCodeController.text),
       website:
-          websiteController.text.trim().isNotEmpty
-              ? websiteController.text.trim()
-              : null,
+          editedText(websiteController.text),
       status: status.value,
       currency:
           currencyController.text.trim().isNotEmpty
@@ -589,9 +571,7 @@ class SupplierFormController extends GetxController {
       discountPercentage:
           double.tryParse(discountPercentageController.text) ?? 0.0,
       notes:
-          notesController.text.trim().isNotEmpty
-              ? notesController.text.trim()
-              : null,
+          editedText(notesController.text),
     );
 
     final result = await updateSupplierUseCase(params);
@@ -608,9 +588,10 @@ class SupplierFormController extends GetxController {
         );
       },
       (updatedSupplier) {
-        // Invalidar cache para que el listado refresque al volver
+        // La lista lo muestra al volver, sin refrescar a mano (antes solo se
+        // invalidaba la caché y la lista seguía mostrando lo de antes).
         if (Get.isRegistered<SuppliersController>()) {
-          Get.find<SuppliersController>().invalidateCache();
+          Get.find<SuppliersController>().updateSupplierInList(updatedSupplier);
         }
 
         // Navegar primero, luego snackbar (se muestra en el listado)

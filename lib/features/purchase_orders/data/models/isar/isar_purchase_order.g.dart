@@ -651,6 +651,7 @@ const _IsarPurchaseOrderstatusEnumValueMap = {
   r'partiallyReceived': r'partiallyReceived',
   r'received': r'received',
   r'cancelled': r'cancelled',
+  r'closed': r'closed',
 };
 const _IsarPurchaseOrderstatusValueEnumMap = {
   r'draft': IsarPurchaseOrderStatus.draft,
@@ -661,6 +662,7 @@ const _IsarPurchaseOrderstatusValueEnumMap = {
   r'partiallyReceived': IsarPurchaseOrderStatus.partiallyReceived,
   r'received': IsarPurchaseOrderStatus.received,
   r'cancelled': IsarPurchaseOrderStatus.cancelled,
+  r'closed': IsarPurchaseOrderStatus.closed,
 };
 
 Id _isarPurchaseOrderGetId(IsarPurchaseOrder object) {

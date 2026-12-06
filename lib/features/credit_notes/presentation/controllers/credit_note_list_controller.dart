@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../../../app/core/models/pagination_meta.dart';
 import '../../../../app/core/mixins/cache_first_mixin.dart';
 import '../../../../app/core/mixins/sync_auto_refresh_mixin.dart';
+import '../../../../app/core/utils/list_changes.dart';
 import '../../domain/entities/credit_note.dart';
 import '../../domain/usecases/get_credit_notes.dart';
 import '../../domain/usecases/delete_credit_note.dart';
@@ -513,14 +514,41 @@ class CreditNoteListController extends GetxController
   }
 
   void goToCreate({String? invoiceId}) {
-    if (invoiceId != null) {
-      Get.toNamed('/credit-notes/create', arguments: {'invoiceId': invoiceId});
-    } else {
-      Get.toNamed('/credit-notes/create');
-    }
+    // Al volver, la nota creada se ve de primera sin refrescar a mano
+    // (antes la lista no se enteraba del resultado del formulario).
+    final nav = invoiceId != null
+        ? Get.toNamed('/credit-notes/create', arguments: {'invoiceId': invoiceId})
+        : Get.toNamed('/credit-notes/create');
+    nav?.then(_applyFormResult);
   }
 
   void goToEdit(String id) {
-    Get.toNamed('/credit-notes/edit/$id');
+    Get.toNamed('/credit-notes/edit/$id')?.then(_applyFormResult);
+  }
+
+  void _applyFormResult(dynamic result) {
+    if (result is CreditNote && !isClosed) applyCreditNoteChange(result);
+  }
+
+  /// Nota creada o con estado nuevo: nueva arriba, las demás en su lugar.
+  void applyCreditNoteChange(CreditNote note) {
+    _creditNotes.assignAll(
+        upsertFirst<CreditNote>(_creditNotes, note, (cn) => cn.id));
+    _keepCacheInStep();
+  }
+
+  /// Nota eliminada (p. ej. desde su detalle): sale de la lista al instante.
+  void removeCreditNoteFromList(String id) {
+    _creditNotes.assignAll(
+        removeById<CreditNote>(_creditNotes, id, (cn) => cn.id));
+    _keepCacheInStep();
+  }
+
+  void _keepCacheInStep() {
+    if (_currentPage.value == 1 &&
+        _searchQuery.value.isEmpty &&
+        !_hasActiveFilters()) {
+      updateCache(_creditNotes.toList());
+    }
   }
 }

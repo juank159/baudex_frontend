@@ -14,6 +14,7 @@ import '../../domain/usecases/cancel_credit_note.dart';
 import '../../domain/usecases/delete_credit_note.dart';
 import '../../domain/usecases/download_credit_note_pdf.dart';
 import 'package:baudex_desktop/app/core/errors/automatic_work.dart';
+import 'credit_note_list_controller.dart';
 
 class CreditNoteDetailController extends GetxController
     with SyncAutoRefreshMixin {
@@ -155,6 +156,7 @@ class CreditNoteDetailController extends GetxController
         ),
         (updatedCreditNote) {
           _creditNote.value = updatedCreditNote;
+          _list()?.applyCreditNoteChange(updatedCreditNote);
           FuturisticNotifications.showSuccess('Confirmada', 'Nota de crédito confirmada');
         },
       );
@@ -166,6 +168,11 @@ class CreditNoteDetailController extends GetxController
       if (!isClosed) await refreshCreditNote();
     }
   }
+
+  /// La lista de notas (si está abierta) para que refleje el cambio.
+  CreditNoteListController? _list() => Get.isRegistered<CreditNoteListController>()
+      ? Get.find<CreditNoteListController>()
+      : null;
 
   Future<void> cancelCreditNote() async {
     if (creditNote == null || _isProcessing.value) return;
@@ -204,6 +211,7 @@ class CreditNoteDetailController extends GetxController
         ),
         (updatedCreditNote) {
           _creditNote.value = updatedCreditNote;
+          _list()?.applyCreditNoteChange(updatedCreditNote);
           FuturisticNotifications.showSuccess('Anulada', 'Nota de crédito anulada');
         },
       );
@@ -258,6 +266,7 @@ class CreditNoteDetailController extends GetxController
           );
         },
         (_) {
+          _list()?.removeCreditNoteFromList(creditNote!.id);
           Get.back(); // Volver a la lista
           Get.snackbar(
             'Eliminada',

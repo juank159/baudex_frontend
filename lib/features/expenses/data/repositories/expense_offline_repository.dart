@@ -3,6 +3,7 @@ import 'package:dartz/dartz.dart';
 import 'package:get/get.dart';
 import 'package:isar/isar.dart';
 import '../../../../app/core/errors/failures.dart';
+import '../../../../app/core/utils/list_changes.dart';
 import '../../../../app/core/services/tenant_datetime_service.dart';
 import '../../../../app/core/services/file_service.dart';
 import '../../../../app/data/local/enums/isar_enums.dart';
@@ -91,11 +92,19 @@ class ExpenseOfflineRepository implements ExpenseRepository {
       final allResults = await query.findAll();
       final total = allResults.length;
 
-      // Ordenar en Dart
-      allResults.sort((a, b) {
-        final comparison = a.date.compareTo(b.date);
-        return orderDirection == 'desc' ? -comparison : comparison;
-      });
+      // Ordenar en Dart. La pantalla pide 'createdAt' + 'DESC': antes se
+      // comparaba contra 'desc' (minúscula) y la lista salía al revés, con
+      // el gasto recién creado al final (o en otra página).
+      allResults.sort((a, b) => compareExpensesForList(
+            aDate: a.date,
+            aCreatedAt: a.createdAt,
+            aAmount: a.amount,
+            bDate: b.date,
+            bCreatedAt: b.createdAt,
+            bAmount: b.amount,
+            orderBy: orderBy,
+            orderDirection: orderDirection,
+          ));
 
       // Paginar manualmente
       final offset = (page - 1) * limit;

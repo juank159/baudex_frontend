@@ -7,6 +7,7 @@ import '../../data/models/customer_credit_model.dart';
 import '../../domain/entities/customer_credit.dart';
 import '../../domain/repositories/customer_credit_repository.dart';
 import 'package:baudex_desktop/app/core/errors/automatic_work.dart';
+import '../../../../app/core/utils/list_changes.dart';
 
 /// Controlador para gestión de créditos de clientes
 class CustomerCreditController extends GetxController
@@ -372,7 +373,8 @@ class CustomerCreditController extends GetxController
         newCredit = data;
         // Agregar inmediatamente a la lista local para evitar race condition
         // (loadCredits fire-and-forget bloquea recargas concurrentes via _isLoadInProgress)
-        credits.add(data);
+        // De primero, para que se vea sin buscarlo (antes iba al final).
+        credits.assignAll(upsertFirst(credits, data, (c) => c.id));
         _updateStatsFromCredits();
         String message = 'Se creó un crédito por \$${amount.toStringAsFixed(0)}';
         if (data.paidAmount > 0) {

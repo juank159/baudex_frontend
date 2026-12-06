@@ -15,6 +15,7 @@ import '../../domain/usecases/get_available_quantities_for_credit_note.dart';
 import '../../../invoices/domain/entities/invoice.dart';
 import '../../../invoices/domain/usecases/get_invoice_by_id_usecase.dart';
 import 'package:baudex_desktop/app/core/errors/automatic_work.dart';
+import 'credit_note_list_controller.dart';
 
 class CreditNoteFormController extends GetxController {
   // Dependencies
@@ -562,6 +563,11 @@ class CreditNoteFormController extends GetxController {
         );
       },
       (creditNote) {
+        // La lista de notas (aunque se haya creado desde una factura) la
+        // muestra al instante.
+        if (Get.isRegistered<CreditNoteListController>()) {
+          Get.find<CreditNoteListController>().applyCreditNoteChange(creditNote);
+        }
         Get.back(result: creditNote);
         replacePreviousSnackbar();
         Get.snackbar(
@@ -605,6 +611,11 @@ class CreditNoteFormController extends GetxController {
         );
       },
       (updatedCreditNote) {
+        // La lista de notas (aunque se haya creado desde una factura) la
+        // muestra al instante.
+        if (Get.isRegistered<CreditNoteListController>()) {
+          Get.find<CreditNoteListController>().applyCreditNoteChange(updatedCreditNote);
+        }
         Get.back(result: updatedCreditNote);
         replacePreviousSnackbar();
         Get.snackbar(

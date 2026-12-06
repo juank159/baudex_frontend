@@ -1,6 +1,7 @@
 // lib/features/suppliers/data/models/create_supplier_request_model.dart
 import 'package:json_annotation/json_annotation.dart';
 import '../../domain/usecases/create_supplier_usecase.dart';
+import '../../domain/entities/supplier.dart';
 
 part 'create_supplier_request_model.g.dart';
 
@@ -81,6 +82,37 @@ class CreateSupplierRequestModel {
       discountPercentage: params.discountPercentage,
       notes: params.notes,
       metadata: params.metadata,
+    );
+  }
+
+  /// Envío de un proveedor creado sin internet, armado con TODO lo que
+  /// tiene guardado en el equipo. Antes la cola mandaba un mapa sin
+  /// `documentType` (ni código, estado, moneda, descuento): el envío fallaba
+  /// siempre y las órdenes de compra de ese proveedor quedaban atascadas.
+  factory CreateSupplierRequestModel.fromSupplier(Supplier supplier) {
+    String? opt(String? v) => (v == null || v.trim().isEmpty) ? null : v.trim();
+    return CreateSupplierRequestModel(
+      name: supplier.name,
+      code: opt(supplier.code),
+      documentType: supplier.documentType.name,
+      documentNumber: supplier.documentNumber,
+      contactPerson: opt(supplier.contactPerson),
+      email: opt(supplier.email),
+      phone: opt(supplier.phone),
+      mobile: opt(supplier.mobile),
+      address: opt(supplier.address),
+      city: opt(supplier.city),
+      state: opt(supplier.state),
+      country: opt(supplier.country),
+      postalCode: opt(supplier.postalCode),
+      website: opt(supplier.website),
+      status: supplier.status.name,
+      currency: supplier.currency,
+      paymentTermsDays: supplier.paymentTermsDays,
+      creditLimit: supplier.creditLimit,
+      discountPercentage: supplier.discountPercentage,
+      notes: opt(supplier.notes),
+      metadata: supplier.metadata,
     );
   }
 }

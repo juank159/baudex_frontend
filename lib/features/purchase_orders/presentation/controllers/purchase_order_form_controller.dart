@@ -1547,7 +1547,11 @@ class PurchaseOrderFormController extends GetxController
         );
       }
 
-      return suppliers;
+      // Solo proveedores activos: el servidor rechaza (409) órdenes a un
+      // proveedor inactivo o bloqueado, y la orden quedaría atascada.
+      return suppliers
+          .where((s) => s.status == SupplierStatus.active)
+          .toList();
     } catch (e) {
       return <Supplier>[];
     }

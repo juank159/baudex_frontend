@@ -4,6 +4,7 @@ import 'package:baudex_desktop/app/data/local/enums/isar_enums.dart';
 import 'package:dartz/dartz.dart';
 import 'package:get/get.dart';
 import 'package:isar/isar.dart';
+import '../../domain/rules/supplier_edit_rules.dart';
 import '../../../../app/core/errors/failures.dart';
 import '../../../../app/core/models/pagination_meta.dart';
 import '../../../../app/data/local/isar_database.dart';
@@ -388,25 +389,25 @@ class SupplierOfflineRepository implements SupplierRepository {
 
       // Update fields
       if (name != null) isarSupplier.name = name;
-      if (code != null) isarSupplier.code = code;
+      if (code != null) isarSupplier.code = resolveEditedText(code, null);
       if (documentType != null) isarSupplier.documentType = _mapDocumentType(documentType);
       if (documentNumber != null) isarSupplier.documentNumber = documentNumber;
-      if (contactPerson != null) isarSupplier.contactPerson = contactPerson;
-      if (email != null) isarSupplier.email = email;
-      if (phone != null) isarSupplier.phone = phone;
-      if (mobile != null) isarSupplier.mobile = mobile;
-      if (address != null) isarSupplier.address = address;
-      if (city != null) isarSupplier.city = city;
-      if (state != null) isarSupplier.state = state;
-      if (country != null) isarSupplier.country = country;
-      if (postalCode != null) isarSupplier.postalCode = postalCode;
-      if (website != null) isarSupplier.website = website;
+      if (contactPerson != null) isarSupplier.contactPerson = resolveEditedText(contactPerson, null);
+      if (email != null) isarSupplier.email = resolveEditedText(email, null);
+      if (phone != null) isarSupplier.phone = resolveEditedText(phone, null);
+      if (mobile != null) isarSupplier.mobile = resolveEditedText(mobile, null);
+      if (address != null) isarSupplier.address = resolveEditedText(address, null);
+      if (city != null) isarSupplier.city = resolveEditedText(city, null);
+      if (state != null) isarSupplier.state = resolveEditedText(state, null);
+      if (country != null) isarSupplier.country = resolveEditedText(country, null);
+      if (postalCode != null) isarSupplier.postalCode = resolveEditedText(postalCode, null);
+      if (website != null) isarSupplier.website = resolveEditedText(website, null);
       if (status != null) isarSupplier.status = _mapSupplierStatus(status);
       if (currency != null) isarSupplier.currency = currency;
       if (paymentTermsDays != null) isarSupplier.paymentTermsDays = paymentTermsDays;
       if (creditLimit != null) isarSupplier.creditLimit = creditLimit;
       if (discountPercentage != null) isarSupplier.discountPercentage = discountPercentage;
-      if (notes != null) isarSupplier.notes = notes;
+      if (notes != null) isarSupplier.notes = resolveEditedText(notes, null);
       if (metadata != null) isarSupplier.metadataJson = _encodeMetadata(metadata);
 
       isarSupplier.markAsUnsynced();

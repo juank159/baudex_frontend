@@ -850,7 +850,9 @@ class _PurchaseOrdersListScreenState extends State<PurchaseOrdersListScreen> {
         purchaseOrder: purchaseOrder,
         onTap: () => controller.goToPurchaseOrderDetail(purchaseOrder.id),
         onEdit: () => controller.goToPurchaseOrderEdit(purchaseOrder.id),
-        onDelete: () => controller.deletePurchaseOrder(purchaseOrder.id),
+        onDelete: purchaseOrder.isDraft
+            ? () => controller.deletePurchaseOrder(purchaseOrder.id)
+            : null,
         onApprove: purchaseOrder.canApprove
             ? () => controller.approvePurchaseOrder(purchaseOrder.id)
             : null,

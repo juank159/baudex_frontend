@@ -326,6 +326,9 @@ class PurchaseOrderModel {
         return PurchaseOrderStatus.received;
       case 'cancelled':
         return PurchaseOrderStatus.cancelled;
+      case 'closed':
+        // Antes caía en "borrador" y una orden cerrada se podía editar.
+        return PurchaseOrderStatus.closed;
       default:
         return PurchaseOrderStatus.draft;
     }

@@ -190,12 +190,10 @@ class SupplierQueryParams {
 
     if (search != null && search!.isNotEmpty) data['search'] = search;
     if (status != null) data['status'] = status!.name;
-    if (documentType != null) data['documentType'] = documentType!.name;
-    if (currency != null) data['currency'] = currency;
-    if (hasEmail != null) data['hasEmail'] = hasEmail;
+    // documentType, currency, hasEmail, hasCreditLimit y hasDiscount NO se
+    // mandan: el servidor los rechaza con 400 y la lista quedaba vacía. Se
+    // filtran en el equipo (supplierMatchesLocalFilters).
     if (hasPhone != null) data['hasPhone'] = hasPhone;
-    if (hasCreditLimit != null) data['hasCreditLimit'] = hasCreditLimit;
-    if (hasDiscount != null) data['hasDiscount'] = hasDiscount;
     if (sortBy != null) data['sortBy'] = sortBy;
     if (sortOrder != null) data['sortOrder'] = sortOrder;
 

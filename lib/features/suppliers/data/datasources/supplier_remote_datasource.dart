@@ -59,7 +59,7 @@ class SupplierRemoteDataSourceImpl implements SupplierRemoteDataSource {
         throw ServerException(responseModel.message ?? 'Error al obtener proveedores');
       }
     } on DioException catch (e) {
-      throw ServerException(_handleDioError(e));
+      throw ServerException(_handleDioError(e), statusCode: e.response?.statusCode);
     } on AppException {
       // Ya viene tipado por el cliente HTTP (sin conexión, tiempo agotado,
       // rechazo con el mensaje del servidor): se pasa tal cual.
@@ -81,7 +81,7 @@ class SupplierRemoteDataSourceImpl implements SupplierRemoteDataSource {
         throw ServerException(responseModel.message ?? 'Proveedor no encontrado');
       }
     } on DioException catch (e) {
-      throw ServerException(_handleDioError(e));
+      throw ServerException(_handleDioError(e), statusCode: e.response?.statusCode);
     } on AppException {
       // Ya viene tipado por el cliente HTTP (sin conexión, tiempo agotado,
       // rechazo con el mensaje del servidor): se pasa tal cual.
@@ -110,7 +110,7 @@ class SupplierRemoteDataSourceImpl implements SupplierRemoteDataSource {
         throw ServerException(responseModel.message ?? 'Error en búsqueda de proveedores');
       }
     } on DioException catch (e) {
-      throw ServerException(_handleDioError(e));
+      throw ServerException(_handleDioError(e), statusCode: e.response?.statusCode);
     } on AppException {
       // Ya viene tipado por el cliente HTTP (sin conexión, tiempo agotado,
       // rechazo con el mensaje del servidor): se pasa tal cual.
@@ -132,7 +132,7 @@ class SupplierRemoteDataSourceImpl implements SupplierRemoteDataSource {
         throw ServerException(responseModel.message ?? 'Error al obtener proveedores activos');
       }
     } on DioException catch (e) {
-      throw ServerException(_handleDioError(e));
+      throw ServerException(_handleDioError(e), statusCode: e.response?.statusCode);
     } on AppException {
       // Ya viene tipado por el cliente HTTP (sin conexión, tiempo agotado,
       // rechazo con el mensaje del servidor): se pasa tal cual.
@@ -154,7 +154,7 @@ class SupplierRemoteDataSourceImpl implements SupplierRemoteDataSource {
         throw ServerException(responseModel.message ?? 'Error al obtener estadísticas');
       }
     } on DioException catch (e) {
-      throw ServerException(_handleDioError(e));
+      throw ServerException(_handleDioError(e), statusCode: e.response?.statusCode);
     } on AppException {
       // Ya viene tipado por el cliente HTTP (sin conexión, tiempo agotado,
       // rechazo con el mensaje del servidor): se pasa tal cual.
@@ -180,7 +180,7 @@ class SupplierRemoteDataSourceImpl implements SupplierRemoteDataSource {
         throw ServerException(responseModel.message ?? 'Error al crear proveedor');
       }
     } on DioException catch (e) {
-      throw ServerException(_handleDioError(e));
+      throw ServerException(_handleDioError(e), statusCode: e.response?.statusCode);
     } on AppException {
       // Ya viene tipado por el cliente HTTP (sin conexión, tiempo agotado,
       // rechazo con el mensaje del servidor): se pasa tal cual.
@@ -206,7 +206,7 @@ class SupplierRemoteDataSourceImpl implements SupplierRemoteDataSource {
         throw ServerException(responseModel.message ?? 'Error al actualizar proveedor');
       }
     } on DioException catch (e) {
-      throw ServerException(_handleDioError(e));
+      throw ServerException(_handleDioError(e), statusCode: e.response?.statusCode);
     } on AppException {
       // Ya viene tipado por el cliente HTTP (sin conexión, tiempo agotado,
       // rechazo con el mensaje del servidor): se pasa tal cual.
@@ -219,8 +219,10 @@ class SupplierRemoteDataSourceImpl implements SupplierRemoteDataSource {
   @override
   Future<SupplierModel> updateSupplierStatus(String id, String status) async {
     try {
+      // El servidor no tiene `/suppliers/:id/status`: el estado se cambia
+      // con la edición normal (PATCH /suppliers/:id).
       final response = await dioClient.patch(
-        ApiConstants.updateSupplierStatus(id),
+        ApiConstants.supplierById(id),
         data: {'status': status},
       );
 
@@ -232,7 +234,7 @@ class SupplierRemoteDataSourceImpl implements SupplierRemoteDataSource {
         throw ServerException(responseModel.message ?? 'Error al actualizar estado');
       }
     } on DioException catch (e) {
-      throw ServerException(_handleDioError(e));
+      throw ServerException(_handleDioError(e), statusCode: e.response?.statusCode);
     } on AppException {
       // Ya viene tipado por el cliente HTTP (sin conexión, tiempo agotado,
       // rechazo con el mensaje del servidor): se pasa tal cual.
@@ -247,7 +249,7 @@ class SupplierRemoteDataSourceImpl implements SupplierRemoteDataSource {
     try {
       await dioClient.delete(ApiConstants.deleteSupplier(id));
     } on DioException catch (e) {
-      throw ServerException(_handleDioError(e));
+      throw ServerException(_handleDioError(e), statusCode: e.response?.statusCode);
     } on AppException {
       // Ya viene tipado por el cliente HTTP (sin conexión, tiempo agotado,
       // rechazo con el mensaje del servidor): se pasa tal cual.
@@ -269,7 +271,7 @@ class SupplierRemoteDataSourceImpl implements SupplierRemoteDataSource {
         throw ServerException(responseModel.message ?? 'Error al restaurar proveedor');
       }
     } on DioException catch (e) {
-      throw ServerException(_handleDioError(e));
+      throw ServerException(_handleDioError(e), statusCode: e.response?.statusCode);
     } on AppException {
       // Ya viene tipado por el cliente HTTP (sin conexión, tiempo agotado,
       // rechazo con el mensaje del servidor): se pasa tal cual.
@@ -293,7 +295,7 @@ class SupplierRemoteDataSourceImpl implements SupplierRemoteDataSource {
 
       return response.data['isAvailable'] ?? false;
     } on DioException catch (e) {
-      throw ServerException(_handleDioError(e));
+      throw ServerException(_handleDioError(e), statusCode: e.response?.statusCode);
     } on AppException {
       // Ya viene tipado por el cliente HTTP (sin conexión, tiempo agotado,
       // rechazo con el mensaje del servidor): se pasa tal cual.
@@ -316,7 +318,7 @@ class SupplierRemoteDataSourceImpl implements SupplierRemoteDataSource {
 
       return response.data['isAvailable'] ?? false;
     } on DioException catch (e) {
-      throw ServerException(_handleDioError(e));
+      throw ServerException(_handleDioError(e), statusCode: e.response?.statusCode);
     } on AppException {
       // Ya viene tipado por el cliente HTTP (sin conexión, tiempo agotado,
       // rechazo con el mensaje del servidor): se pasa tal cual.
@@ -339,7 +341,7 @@ class SupplierRemoteDataSourceImpl implements SupplierRemoteDataSource {
 
       return response.data['isAvailable'] ?? false;
     } on DioException catch (e) {
-      throw ServerException(_handleDioError(e));
+      throw ServerException(_handleDioError(e), statusCode: e.response?.statusCode);
     } on AppException {
       // Ya viene tipado por el cliente HTTP (sin conexión, tiempo agotado,
       // rechazo con el mensaje del servidor): se pasa tal cual.
@@ -364,7 +366,7 @@ class SupplierRemoteDataSourceImpl implements SupplierRemoteDataSource {
       // La API responde con: {"success":true,"data":{"isUnique":true}}
       return response.data['data']['isUnique'] ?? false;
     } on DioException catch (e) {
-      throw ServerException(_handleDioError(e));
+      throw ServerException(_handleDioError(e), statusCode: e.response?.statusCode);
     } on AppException {
       // Ya viene tipado por el cliente HTTP (sin conexión, tiempo agotado,
       // rechazo con el mensaje del servidor): se pasa tal cual.
