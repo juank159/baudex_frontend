@@ -76,6 +76,23 @@ void main() {
     });
   }
 
+  test('80 mm con € y emojis en un producto y en el pie: sí imprime (antes fallaba)', () async {
+    final org = receiptOrganization();
+    final controller = await setUpPrinterController(
+        org.copyWith(settings: {...?org.settings, 'footerMessage': 'Gracias 😀 — vuelva €'}),
+        dataDir);
+    final inv = receiptInvoice(
+        number: 'FV-EUR',
+        items: [receiptItem(1, 'Perfume importado 15 € ™', 1, 65000)]);
+    final red = await captureNetworkInvoice(controller, printer, PaperSize.mm80, inv);
+    final usb = await captureUsbInvoice(controller, PaperSize.mm80, inv);
+    for (final bytes in [red, usb]) {
+      final text = String.fromCharCodes(bytes);
+      expect(text, contains('PERFUME IMPORTADO 15 EUR ?'));
+      expect(text, contains('Gracias ? - vuelva EUR'));
+    }
+  });
+
   test('cierre de caja 80 mm por red, igual byte a byte', () async {
     final controller =
         await setUpPrinterController(receiptOrganization(), dataDir);

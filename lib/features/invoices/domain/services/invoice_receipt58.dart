@@ -24,6 +24,20 @@ String _dateTime(DateTime d, {bool withTime = true}) {
 
 String _money(double value) => AppFormatters.formatCurrency(value);
 
+/// "cant x v.unit" y el total. Si no caben en un renglón, no se corta
+/// dentro de un valor: "cant x v.unit" va entero en el suyo y el total en el
+/// siguiente, a la derecha.
+List<String> _qtyLine58(String left, String right) {
+  const w = receipt58Columns;
+  final l = normalize58(left).trimRight();
+  final r = normalize58(right).trim();
+  if (l.length + 1 + r.length <= w) {
+    return ['$l${' ' * (w - l.length - r.length)}$r'];
+  }
+  final first = l.length <= w ? [l] : wrap58(l, indent: 3);
+  return [...first, '${' ' * (w - r.length)}$r'];
+}
+
 /// ¿La factura muestra garantía por defecto? (misma regla que en 80 mm).
 bool _defaultWarranty(String description) {
   final d = description.toLowerCase();
@@ -97,8 +111,7 @@ List<Receipt58Row> buildInvoiceReceipt58({
         bold: true);
     final qty = AppFormatters.formatStock(item.quantity);
     final total = item.quantity * item.unitPrice;
-    add(leftRight58('   $qty x ${_money(item.unitPrice)}', _money(total),
-        indent: 3));
+    add(_qtyLine58('   $qty x ${_money(item.unitPrice)}', _money(total)));
     if (item.notes != null && item.notes!.trim().isNotEmpty) {
       add(wrap58('   ${item.notes!}', indent: 3));
     } else if (_defaultWarranty(item.description)) {

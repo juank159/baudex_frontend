@@ -13,11 +13,15 @@ import 'package:esc_pos_printer_plus/esc_pos_printer_plus.dart';
 import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
 import 'package:image/image.dart' as img;
 
+import 'receipt_escpos.dart' show SafeLatin1Codec;
+
 class BufferedEscPosPrinter implements NetworkPrinter {
   BufferedEscPosPrinter(this._paperSize, this._profile,
       {int spaceBetweenRows = 5})
-      : _generator =
-            Generator(_paperSize, _profile, spaceBetweenRows: spaceBetweenRows) {
+      : _generator = Generator(_paperSize, _profile,
+            spaceBetweenRows: spaceBetweenRows,
+            // Igual que latin1, pero un € o un emoji ya no tumba el tiquete.
+            codec: const SafeLatin1Codec()) {
     // `NetworkPrinter.connect` manda un reset al conectar.
     _out.add(_generator.reset());
   }

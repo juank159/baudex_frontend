@@ -859,7 +859,9 @@ class ThermalPrinterController extends GetxController {
       paperSize = esc_pos.PaperSize.mm58;
     }
 
-    final gen = esc_pos.Generator(paperSize, profile);
+    // Igual que latin1, pero un € o un emoji ya no tumba el tiquete.
+    final gen = esc_pos.Generator(paperSize, profile,
+        codec: const SafeLatin1Codec());
     List<int> bytes = [];
 
     // Inicialización

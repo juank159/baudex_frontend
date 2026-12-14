@@ -140,10 +140,7 @@ void main() {
       );
       _expectFits(rows, 'gps');
       _expectWhole(rows, AppFormatters.formatCurrency(999999999), 'precio unitario');
-    },
-        skip: 'FALLA HOY: sale "0,33 x \$" en un renglón y "999.999.999  \$ 333.000.000" '
-            'en el siguiente (leftRight58 parte por el espacio de "\$ 999.999.999"). '
-            'Quitar el skip cuando se arregle.');
+    });
 
     test('negocio sin datos y nombre del negocio larguísimo en doble ancho', () {
       final rows = buildInvoiceReceipt58(

@@ -1,4 +1,7 @@
 // lib/app/core/printing/receipt_escpos.dart
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart' as esc_pos;
 
 import 'receipt_line.dart';
@@ -86,4 +89,55 @@ List<int> receiptLinesToEscPos(
     if (line.feedAfter > 0) bytes.addAll(generator.feed(line.feedAfter));
   }
   return bytes;
+}
+
+/// Texto que se puede mandar en latin1 (el que usan los recibos de 80 mm):
+/// lo que ya es latin1 queda IGUAL (mismos bytes que antes); solo cambia lo
+/// que latin1 no tiene y antes hacía fallar la impresión ("Contains invalid
+/// characters"): € pasa a "EUR", comillas y guiones tipográficos a su
+/// equivalente simple y lo demás (emojis, ™...) a "?".
+String latin1Safe(String text) {
+  var plain = true;
+  for (final unit in text.codeUnits) {
+    if (unit > 0xFF) {
+      plain = false;
+      break;
+    }
+  }
+  if (plain) return text;
+  final out = StringBuffer();
+  for (final rune in text.runes) {
+    if (rune <= 0xFF) {
+      out.writeCharCode(rune);
+    } else if (rune == 0x20AC) {
+      out.write('EUR');
+    } else {
+      out.write(printableAscii(String.fromCharCode(rune)));
+    }
+  }
+  return out.toString();
+}
+
+/// latin1 que no falla con caracteres fuera de latin1 (ver [latin1Safe]).
+class SafeLatin1Codec extends Encoding {
+  const SafeLatin1Codec();
+
+  @override
+  String get name => 'iso-8859-1';
+
+  @override
+  Uint8List encode(String input) => latin1.encode(latin1Safe(input));
+
+  @override
+  Converter<String, List<int>> get encoder => const _SafeLatin1Encoder();
+
+  @override
+  Converter<List<int>, String> get decoder => latin1.decoder;
+}
+
+class _SafeLatin1Encoder extends Converter<String, List<int>> {
+  const _SafeLatin1Encoder();
+
+  @override
+  List<int> convert(String input) => latin1.encode(latin1Safe(input));
 }
