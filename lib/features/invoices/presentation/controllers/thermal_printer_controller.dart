@@ -19,6 +19,8 @@ import '../../domain/entities/invoice.dart';
 import '../../../../app/core/utils/formatters.dart';
 import '../../../../app/core/printing/receipt_escpos.dart';
 import '../../../../app/core/printing/receipt_line.dart';
+import '../../../../app/core/printing/receipt58.dart';
+import '../../domain/services/invoice_receipt58.dart';
 import '../../../../app/core/printing/buffered_escpos_printer.dart';
 import '../../../../app/core/printing/keyed_async_cache.dart';
 import '../../../../app/core/printing/network_raw_sender.dart';
@@ -510,7 +512,10 @@ class ThermalPrinterController extends GetxController {
       final generator = esc_pos.Generator(paperSize, profile);
       final bytes = Uint8List.fromList([
         ...SATQ22UEConfig.initializeCommands,
-        ...receiptLinesToEscPos(generator, lines, charsPerLine: is58 ? 32 : 48),
+        // 58 mm: renglones de ancho fijo (ver receipt58.dart).
+        ...(is58
+            ? receipt58ToEscPos(receiptLinesTo58(lines))
+            : receiptLinesToEscPos(generator, lines, charsPerLine: 48)),
         ...generator.feed(3),
         ...SATQ22UEConfig.cutCommands,
       ]);
@@ -797,9 +802,56 @@ class ThermalPrinterController extends GetxController {
     return result;
   }
 
+  /// Factura de 58 mm: inicio, logo (si hay), renglones de ancho fijo y
+  /// avance final. Sin corte ni cajón (eso lo pone cada camino, igual que
+  /// en 80 mm).
+  Future<List<int>> _invoice58Body(Invoice invoice) async {
+    final bytes = <int>[...SATQ22UEConfig.initializeCommands];
+    var withLogo = false;
+    try {
+      final logo = await _loadLogoImage();
+      if (logo != null) {
+        // El logo sale a 300 puntos de ancho: cabe en los 384 del 58 mm.
+        bytes.addAll(_logoRasterBytes(logo));
+        bytes.addAll(const [0x1B, 0x64, 0x01]); // avanza un renglón
+        withLogo = true;
+      }
+    } catch (_) {}
+    final hasCash = _hasCashPaymentDetails(invoice);
+    bytes.addAll(receipt58ToEscPos(buildInvoiceReceipt58(
+      invoice: invoice,
+      organization: _cachedOrganization,
+      withLogo: withLogo,
+      printedAt: DateTime.now(),
+      cashReceived: hasCash ? _getReceivedAmount(invoice) : 0,
+      cashChange: hasCash ? _getChangeAmount(invoice) : 0,
+    )));
+    bytes.addAll(const [0x1B, 0x64, 0x03]); // avanza 3 renglones
+    return bytes;
+  }
+
+  /// Bytes que saldrían por USB para [invoice] con la impresora actual.
+  /// Solo para pruebas (comprobar el formato sin impresora).
+  @visibleForTesting
+  Future<Uint8List> debugUsbInvoiceBytes(Invoice invoice) async {
+    _refreshPrintContext();
+    if (_cachedOrganization == null) await _loadOrganizationData();
+    return _generateInvoiceEscPosBytes(invoice);
+  }
+
   /// Genera bytes ESC/POS completos para una factura (usado para impresión USB)
   Future<Uint8List> _generateInvoiceEscPosBytes(Invoice invoice) async {
     final config = _currentPrinterConfig.value;
+
+    // 58 mm: diseño propio (el de 80 mm de abajo no cambia).
+    if (config?.paperSize == settings.PaperSize.mm58) {
+      final bytes = await _invoice58Body(invoice);
+      if (config?.autoCut ?? true) bytes.addAll(SATQ22UEConfig.cutCommands);
+      if (config?.cashDrawer ?? false) {
+        bytes.addAll(SATQ22UEConfig.openDrawerCommands);
+      }
+      return Uint8List.fromList(bytes);
+    }
     final profile = await esc_pos.CapabilityProfile.load();
 
     esc_pos.PaperSize paperSize = esc_pos.PaperSize.mm80;
@@ -1623,6 +1675,11 @@ class ThermalPrinterController extends GetxController {
     settings.PrinterSettings config,
   ) async {
     try {
+      // 58 mm: diseño propio (el de 80 mm de abajo no cambia).
+      if (config.paperSize == settings.PaperSize.mm58) {
+        printer.rawBytes(await _invoice58Body(invoice));
+        return;
+      }
 
       // Inicializar impresora con comandos específicos SAT
       printer.rawBytes(Uint8List.fromList(SATQ22UEConfig.initializeCommands));
