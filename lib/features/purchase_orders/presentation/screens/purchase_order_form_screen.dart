@@ -22,6 +22,9 @@ class PurchaseOrderFormScreen extends GetView<PurchaseOrderFormController> {
 
   @override
   Widget build(BuildContext context) {
+    // Teclado del celular abierto: se leen los insets aquí, encima del
+    // Scaffold (dentro del cuerpo ya vienen en 0).
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
@@ -55,12 +58,12 @@ class PurchaseOrderFormScreen extends GetView<PurchaseOrderFormController> {
         ),
         body: controller.isLoading.value
             ? const Center(child: LoadingWidget())
-            : _buildFormContent(),
+            : _buildFormContent(keyboardOpen: keyboardOpen),
       )),
     );
   }
 
-  Widget _buildFormContent() {
+  Widget _buildFormContent({bool keyboardOpen = false}) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isDesktop = constraints.maxWidth >= 1200;
@@ -98,8 +101,9 @@ class PurchaseOrderFormScreen extends GetView<PurchaseOrderFormController> {
                 ),
               ),
               
-              // Navigation buttons with responsive styling
-              _buildNavigationButtons(),
+              // Anterior/Siguiente. Con el teclado abierto se ocultan para
+              // ganar espacio (queda el resumen de una línea).
+              if (!keyboardOpen) _buildNavigationButtons(),
             ],
           ),
         );
@@ -876,87 +880,39 @@ class PurchaseOrderFormScreen extends GetView<PurchaseOrderFormController> {
     }
   }
 
+  /// Paso de productos, igual que la factura: barra fija "Agregar
+  /// producto" arriba, la lista (el más reciente arriba) y el resumen fijo
+  /// abajo.
   Widget _buildItemsStep() {
     return Column(
       children: [
-        _buildOptimizedItemsHeader(),
-        Expanded(
-          child: _buildOptimizedItemsList(),
-        ),
+        _buildAddProductBar(),
+        Obx(() => controller.duplicateIndices.isNotEmpty
+            ? Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                child: _buildDuplicatesBanner(),
+              )
+            : const SizedBox.shrink()),
+        Expanded(child: _buildOptimizedItemsList()),
         _buildCompactTotalsSummary(),
       ],
     );
   }
 
-  Widget _buildOptimizedItemsHeader() {
-    return Obx(() {
-      final completed = controller.items.where((i) => i.isValid).length;
-      // Buscador SIEMPRE visible en este paso — permite al usuario chequear
-      // rápidamente si un producto ya fue agregado antes de guardar.
-      final hasActiveItem = controller.activeItemIndex.value >= 0;
-      final hasDuplicates = controller.duplicateItemIndices.isNotEmpty;
-      final isSearching = controller.itemSearchQuery.value.isNotEmpty;
-      final showAddButton = !hasActiveItem && !isSearching;
-
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: AppColors.primary.withOpacity(0.04),
-          border: Border(
-            bottom: BorderSide(color: AppColors.primary.withOpacity(0.15)),
-          ),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.inventory_2, color: AppColors.primary, size: 20),
-                const SizedBox(width: 8),
-                Text(
-                  '$completed producto${completed != 1 ? 's' : ''}',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.primary),
-                ),
-                const Spacer(),
-                Text(
-                  AppFormatters.formatCurrency(controller.totalAmount.value),
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.primary),
-                ),
-                if (showAddButton) ...[
-                  const SizedBox(width: 10),
-                  SizedBox(
-                    height: 32,
-                    child: OutlinedButton.icon(
-                      onPressed: controller.addEmptyItem,
-                      icon: const Icon(Icons.add_circle_outline, size: 16),
-                      label: const Text('Agregar', style: TextStyle(fontSize: 12)),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.primary,
-                        side: BorderSide(color: AppColors.primary.withOpacity(0.5), width: 1.5),
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            // Buscar entre los agregados solo hace falta con una orden
-            // larga (o si ya se está buscando).
-            if (controller.showItemSearch) ...[
-              const SizedBox(height: 8),
-              _buildItemSearchBar(),
-            ],
-            if (hasDuplicates) ...[
-              const SizedBox(height: 8),
-              _buildDuplicatesBanner(),
-            ],
-          ],
-        ),
-      );
-    });
+  Widget _buildAddProductBar() {
+    return Container(
+      key: const Key('po_add_product_bar'),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+      child: ProductSelectorWidget(
+        key: controller.addBarKey,
+        controller: controller,
+        asBar: true,
+        onProductSelected: (_) {},
+        isInOrder: controller.isProductInOrder,
+        onAddProduct: (product, fromScan) =>
+            controller.addProductFromBar(product, fromScan: fromScan),
+      ),
+    );
   }
 
   Widget _buildDuplicatesBanner() {
@@ -1001,303 +957,205 @@ class PurchaseOrderFormScreen extends GetView<PurchaseOrderFormController> {
     );
   }
 
-  Widget _buildItemSearchBar() {
-    return Obx(() {
-      final isSearching = controller.itemSearchQuery.value.isNotEmpty;
-      final filteredCount = controller.filteredItemIndices.length;
-      final totalWithProduct =
-          controller.items.where((i) => i.productId.isNotEmpty).length;
-
-      return Container(
-        height: 46,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isSearching ? AppColors.primary : AppColors.primary.withOpacity(0.35),
-            width: isSearching ? 2 : 1.5,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primary.withOpacity(isSearching ? 0.15 : 0.06),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            const SizedBox(width: 10),
-            Icon(Icons.search, size: 18, color: isSearching ? AppColors.primary : Colors.grey.shade400),
-            const SizedBox(width: 8),
-            Expanded(
-              child: TextField(
-                controller: controller.itemSearchController,
-                onChanged: (value) => controller.itemSearchQuery.value = value,
-                style: const TextStyle(fontSize: 13),
-                decoration: InputDecoration(
-                  hintText: totalWithProduct > 0
-                      ? 'Buscar en $totalWithProduct productos (nombre, SKU o código)…'
-                      : 'Buscar productos agregados (nombre, SKU o código)…',
-                  hintStyle: TextStyle(fontSize: 13, color: Colors.grey.shade400),
-                  contentPadding: const EdgeInsets.symmetric(vertical: 0),
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  isDense: true,
-                ),
-              ),
-            ),
-            if (isSearching) ...[
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: filteredCount > 0 ? AppColors.primary.withOpacity(0.1) : Colors.orange.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  '$filteredCount',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: filteredCount > 0 ? AppColors.primary : Colors.orange.shade700,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 4),
-              GestureDetector(
-                onTap: controller.clearItemSearch,
-                child: Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: Icon(Icons.close, size: 16, color: Colors.grey.shade500),
-                ),
-              ),
-            ],
-            if (!isSearching) const SizedBox(width: 10),
-          ],
-        ),
-      );
-    });
-  }
-
   Widget _buildOptimizedItemsList() {
     return Obx(() {
       if (controller.items.isEmpty) {
         return _buildEmptyItemsState();
       }
 
-      final hasActiveItem = controller.activeItemIndex.value >= 0;
-      final isSearching = controller.itemSearchQuery.value.isNotEmpty;
-      final filteredIndices = controller.filteredItemIndices;
+      final activeIndex = controller.activeItemIndex.value;
+      final touched = controller.touchedItemIndex.value;
+      final qtyFocus = controller.quantityFocusIndex.value;
+      final costFocus = controller.costFocusIndex.value;
       // Suscribirse a los Rx de moneda/tasa para que el Obx reconstruya los
       // items cuando el usuario cambie de moneda o edite la tasa — así cada
       // ProductItemFormWidget recibe las props nuevas.
       final foreignCurrency = controller.selectedPurchaseCurrency.value;
       final currentRate = controller.exchangeRate.value;
-
-      // Si busca y no hay resultados
-      if (isSearching && filteredIndices.isEmpty) {
-        return Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.search_off_rounded, size: 40, color: Colors.grey.shade300),
-                const SizedBox(height: 10),
-                Text(
-                  'Sin resultados para "${controller.itemSearchQuery.value}"',
-                  style: TextStyle(fontSize: 13, color: Colors.grey.shade500),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  height: 32,
-                  child: OutlinedButton.icon(
-                    onPressed: controller.clearItemSearch,
-                    icon: const Icon(Icons.clear, size: 14),
-                    label: const Text('Limpiar', style: TextStyle(fontSize: 12)),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      foregroundColor: AppColors.primary,
-                      side: BorderSide(color: AppColors.primary.withOpacity(0.3)),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      }
-
-      final dupes = controller.duplicateItemIndices;
+      final dupes = controller.duplicateIndices;
+      final count = controller.items.length;
 
       return ListView.builder(
         controller: controller.itemsScrollController,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        itemCount: filteredIndices.length,
-        itemBuilder: (context, listIndex) {
-          final originalIndex = filteredIndices[listIndex];
-          final item = controller.items[originalIndex];
-          final isActive = controller.activeItemIndex.value == originalIndex;
-          final isDuplicate = dupes.contains(originalIndex);
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        itemCount: count,
+        // Clave estable por renglón: insertar arriba no recrea los demás.
+        findChildIndexCallback: (key) {
+          if (key is! ValueKey<int>) return null;
+          final i =
+              controller.items.indexWhere((it) => it.localKey == key.value);
+          return i < 0 ? null : i;
+        },
+        itemBuilder: (context, index) {
+          final item = controller.items[index];
+          final isDuplicate = dupes.contains(index);
 
           final itemWidget = ProductItemFormWidget(
-            key: ValueKey('item_${item.productId}_$originalIndex'),
+            key: controller.rowKeyFor(item),
             item: item,
-            index: originalIndex,
-            isActive: isActive,
+            index: index,
+            displayNumber: count - index,
+            isActive: activeIndex == index,
+            isHighlighted: touched == index,
             // Multi-moneda: si la PO tiene moneda extranjera seleccionada,
             // el campo "Precio" acepta el valor en esa moneda y convierte.
             foreignCurrency: foreignCurrency,
             baseCurrency: controller.baseCurrencyCode,
             exchangeRate: currentRate,
             onForeignPriceChanged: (value) =>
-                controller.updateItemForeignPrice(originalIndex, value),
+                controller.updateItemForeignPrice(index, value),
             onQuantityChanged: (value) =>
-                controller.updateItemQuantity(originalIndex, value),
+                controller.updateItemQuantity(index, value),
             onPriceChanged: (value) =>
-                controller.updateItemPrice(originalIndex, value),
+                controller.updateItemPrice(index, value),
             onDiscountChanged: (value) =>
-                controller.updateItemDiscount(originalIndex, value),
-            onRemove: controller.items.length > 1
-                ? () => controller.removeItem(originalIndex)
-                : null,
-            onComplete: () => controller.completeActiveItem(),
-            onEdit: () => controller.editItem(originalIndex),
-            focusQuantity:
-                controller.quantityFocusIndex.value == originalIndex,
+                controller.updateItemDiscount(index, value),
+            onRemove: () => controller.removeItem(index),
+            onComplete: controller.completeActiveItem,
+            onCollapse: controller.collapseActiveItem,
+            onRequestSearchFocus: controller.focusAddBar,
+            onEdit: () => controller.editItem(index),
+            focusQuantity: qtyFocus == index,
             onQuantityFocusHandled: controller.quantityFocusHandled,
-            onProductSelected: (product) {
-              if (product != null) {
-                controller.selectProductForItem(originalIndex, product);
-              } else {
-                controller.updateItemProduct(originalIndex, '', '', 0.0);
-              }
-            },
+            focusCost: costFocus == index,
+            onCostFocusHandled: controller.costFocusHandled,
           );
 
-          if (!isDuplicate) return itemWidget;
-
-          // Item duplicado: borde rojo prominente + badge + acción rápida
-          return Stack(
-            children: [
-              Container(
-                margin: const EdgeInsets.only(top: 12),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: const Color(0xFFEF4444),
-                    width: 2.5,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFFEF4444).withOpacity(0.25),
-                      blurRadius: 10,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: itemWidget,
-              ),
-              Positioned(
-                top: 0,
-                left: 16,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEF4444),
-                    borderRadius: BorderRadius.circular(6),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFFEF4444).withOpacity(0.4),
-                        blurRadius: 6,
-                        offset: const Offset(0, 1),
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.error_rounded,
-                        size: 12,
-                        color: Colors.white,
-                      ),
-                      const SizedBox(width: 4),
-                      const Text(
-                        'REPETIDO',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      GestureDetector(
-                        onTap: () => controller.removeItem(originalIndex),
-                        child: Container(
-                          padding: const EdgeInsets.all(2),
-                          decoration: const BoxDecoration(
-                            color: Colors.white,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.close_rounded,
-                            size: 10,
-                            color: Color(0xFFEF4444),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+          return KeyedSubtree(
+            key: ValueKey<int>(item.localKey),
+            child: isDuplicate
+                ? _buildDuplicateWrapper(itemWidget, index)
+                : itemWidget,
           );
         },
       );
     });
   }
 
+  /// Item duplicado: borde rojo prominente + badge + acción rápida.
+  Widget _buildDuplicateWrapper(Widget itemWidget, int index) {
+    return Stack(
+      children: [
+        Container(
+          margin: const EdgeInsets.only(top: 12, bottom: 6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: ElegantLightTheme.errorRed,
+              width: 2.5,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: ElegantLightTheme.errorRed.withOpacity(0.25),
+                blurRadius: 10,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: itemWidget,
+        ),
+        Positioned(
+          top: 0,
+          left: 16,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: ElegantLightTheme.errorRed,
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.error_rounded, size: 12, color: Colors.white),
+                const SizedBox(width: 4),
+                const Text(
+                  'REPETIDO',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                    letterSpacing: 0.5,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                GestureDetector(
+                  onTap: () => controller.removeItem(index),
+                  child: Container(
+                    padding: const EdgeInsets.all(2),
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.close_rounded,
+                      size: 10,
+                      color: ElegantLightTheme.errorRed,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Resumen fijo: "12 productos · $ 1.234.567" y, si falta algún costo,
+  /// "2 sin costo" en naranja, que lleva al primero.
   Widget _buildCompactTotalsSummary() {
     return Obx(() {
-      final validCount = controller.items.where((i) => i.isValid).length;
-      final hasActiveItem = controller.activeItemIndex.value >= 0;
+      final count = controller.items.length;
+      final pending = controller.pendingCostCount;
       return Container(
+        key: const Key('po_items_summary'),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
-          color: AppColors.primary.withOpacity(0.05),
+          color: ElegantLightTheme.primaryBlue.withOpacity(0.05),
           border: Border(
-            top: BorderSide(color: AppColors.primary.withOpacity(0.2)),
+            top: BorderSide(
+                color: ElegantLightTheme.primaryBlue.withOpacity(0.2)),
           ),
         ),
         child: Row(
           children: [
-            if (hasActiveItem)
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.info_outline, size: 14, color: Colors.orange.shade700),
-                  const SizedBox(width: 4),
-                  Text(
-                    'Agrega el producto para continuar',
-                    style: TextStyle(fontSize: 12, color: Colors.orange.shade700, fontWeight: FontWeight.w500),
-                  ),
-                ],
-              )
-            else
-              Text(
-                '$validCount producto${validCount != 1 ? 's' : ''}',
-                style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+            Flexible(
+              child: Text(
+                '$count producto${count != 1 ? 's' : ''} · '
+                '${AppFormatters.formatCurrency(controller.totalAmount.value)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: ElegantLightTheme.textPrimary,
+                ),
               ),
-            const Spacer(),
-            Text(
-              AppFormatters.formatCurrency(controller.totalAmount.value),
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.primary),
             ),
+            if (pending > 0) ...[
+              const SizedBox(width: 10),
+              InkWell(
+                key: const Key('po_pending_cost_link'),
+                borderRadius: BorderRadius.circular(12),
+                onTap: controller.revealFirstPending,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: ElegantLightTheme.warningOrange.withOpacity(0.14),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    '$pending sin costo',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFFB45309),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       );
@@ -1424,210 +1282,31 @@ class PurchaseOrderFormScreen extends GetView<PurchaseOrderFormController> {
 
   Widget _buildEmptyItemsState() {
     return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.inventory_2_outlined,
-            size: 64,
-            color: Colors.grey.shade400,
-          ),
-          const SizedBox(height: AppDimensions.paddingMedium),
-          Text(
-            'No hay productos agregados',
-            style: Get.textTheme.titleMedium?.copyWith(
-              color: Colors.grey.shade600,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.arrow_upward_rounded,
+                size: 28, color: ElegantLightTheme.primaryBlue),
+            const SizedBox(height: 8),
+            Icon(Icons.inventory_2_outlined,
+                size: 56,
+                color: ElegantLightTheme.textTertiary.withOpacity(0.8)),
+            const SizedBox(height: 12),
+            const Text(
+              'Busca o lee el código del primer producto',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: ElegantLightTheme.textSecondary,
+              ),
             ),
-          ),
-          const SizedBox(height: AppDimensions.paddingSmall),
-          Text(
-            'Agrega productos para crear la orden de compra',
-            style: Get.textTheme.bodyMedium?.copyWith(
-              color: Colors.grey.shade500,
-            ),
-          ),
-          const SizedBox(height: AppDimensions.paddingLarge),
-          CustomButton(
-            text: 'Agregar Primer Producto',
-            onPressed: controller.addEmptyItem,
-            icon: Icons.add,
-          ),
-        ],
+          ],
+        ),
       ),
     );
-  }
-
-  Widget _buildItemCard(int index) {
-    return Obx(() {
-      final item = controller.items[index];
-      
-      return Card(
-        margin: const EdgeInsets.only(bottom: AppDimensions.paddingMedium),
-        child: Padding(
-          padding: const EdgeInsets.all(AppDimensions.paddingMedium),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Header del item
-              Row(
-                children: [
-                  Text(
-                    'Producto ${index + 1}',
-                    style: Get.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const Spacer(),
-                  if (controller.items.length > 1)
-                    IconButton(
-                      icon: const Icon(Icons.delete_outline),
-                      onPressed: () => controller.removeItem(index),
-                      color: Colors.red.shade600,
-                      tooltip: 'Eliminar producto',
-                    ),
-                ],
-              ),
-              
-              const SizedBox(height: AppDimensions.paddingMedium),
-              
-              // Selector de producto
-              ProductSelectorWidget(
-                selectedProduct: item.productId.isNotEmpty ? null : null, // Necesitaremos el objeto Product completo
-                controller: controller,
-                hint: item.productName.isNotEmpty ? item.productName : 'Seleccionar producto',
-                activateOnTextFieldTap: true,
-                onProductSelected: (product) => controller.selectProductForItem(index, product),
-                onClearProduct: () {
-                  final updatedItem = item.copyWith(
-                    productId: '',
-                    productName: '',
-                    unitPrice: 0.0,
-                  );
-                  controller.items[index] = updatedItem;
-                  controller.calculateTotals();
-                },
-              ),
-              
-              const SizedBox(height: AppDimensions.paddingMedium),
-              
-              // Cantidad y precio
-              Row(
-                children: [
-                  Expanded(
-                    child: TextFormField(
-                      key: ValueKey('quantity_${item.productId}_$index'),
-                      controller: TextEditingController(text: AppFormatters.formatStock(item.quantity)),
-                      decoration: InputDecoration(
-                        labelText: 'Cantidad',
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppDimensions.radiusSmall),
-                        ),
-                        prefixIcon: Icon(Icons.format_list_numbered),
-                      ),
-                      keyboardType: TextInputType.number,
-                      onChanged: (value) {
-                        final quantity = AppFormatters.parseNumber(value)?.toInt() ?? 0;
-                        controller.updateItemQuantity(index, quantity);
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: AppDimensions.paddingMedium),
-                  Expanded(
-                    child: TextFormField(
-                      key: ValueKey('price_${item.productId}_$index'),
-                      controller: TextEditingController(text: AppFormatters.formatCurrency(item.unitPrice)),
-                      decoration: InputDecoration(
-                        labelText: 'Precio Unitario',
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppDimensions.radiusSmall),
-                        ),
-                        prefixIcon: Icon(Icons.attach_money),
-                      ),
-                      keyboardType: TextInputType.number,
-                      onChanged: (value) {
-                        final price = AppFormatters.parseNumber(value) ?? 0.0;
-                        controller.updateItemPrice(index, price);
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              
-              const SizedBox(height: AppDimensions.paddingMedium),
-              
-              // Descuento y total del item
-              Row(
-                children: [
-                  Expanded(
-                    child: TextFormField(
-                      key: ValueKey('discount_${item.productId}_$index'),
-                      controller: TextEditingController(text: AppFormatters.formatStock(item.discountPercentage)),
-                      decoration: InputDecoration(
-                        labelText: 'Descuento (%)',
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppDimensions.radiusSmall),
-                        ),
-                        prefixIcon: Icon(Icons.percent),
-                      ),
-                      keyboardType: TextInputType.number,
-                      onChanged: (value) {
-                        final discount = double.tryParse(value) ?? 0.0;
-                        controller.updateItemDiscount(index, discount);
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: AppDimensions.paddingMedium),
-                  Expanded(
-                    child: Container(
-                      padding: const EdgeInsets.all(AppDimensions.paddingMedium),
-                      decoration: BoxDecoration(
-                        color: Colors.grey.shade50,
-                        borderRadius: BorderRadius.circular(AppDimensions.radiusSmall),
-                        border: Border.all(color: Colors.grey.shade300),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Total Item',
-                            style: Get.textTheme.bodySmall?.copyWith(
-                              color: Colors.grey.shade600,
-                            ),
-                          ),
-                          Text(
-                            AppFormatters.formatCurrency(item.quantity * item.unitPrice * (1 - item.discountPercentage / 100)),
-                            style: Get.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.primary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              
-              // Debug info (deshabilitado en producción)
-              if (false) // Set to true for debugging
-                Container(
-                  margin: const EdgeInsets.only(top: 8),
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: Colors.blue.shade50,
-                    borderRadius: BorderRadius.circular(4),
-                    border: Border.all(color: Colors.blue.shade200),
-                  ),
-                  child: Text(
-                    'DEBUG: Item $index - Q:${item.quantity}, P:${item.unitPrice}, Valid:${item.isValid}',
-                    style: TextStyle(fontSize: 12, color: Colors.blue.shade800),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      );
-    });
   }
 
   Widget _buildTotalsSummary() {

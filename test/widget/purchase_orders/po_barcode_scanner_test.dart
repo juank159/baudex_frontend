@@ -1,7 +1,8 @@
 // Lector de códigos con la cámara en la orden de compra: el mismo botón y
 // la misma pantalla de la factura, solo en celular/tableta; lo leído se
-// busca EXACTO en el equipo (sirve sin internet), se agrega a la orden o se
-// va al item que ya estaba, con el foco en la cantidad; si no existe, aviso.
+// busca EXACTO en el equipo (sirve sin internet) y entra a la orden por la
+// barra fija (nuevo arriba con foco en la cantidad; repetido suma 1); si no
+// existe, aviso.
 import 'package:baudex_desktop/app/core/errors/failures.dart';
 import 'package:baudex_desktop/app/core/services/tenant_datetime_service.dart';
 import 'package:baudex_desktop/app/data/local/sync_service.dart';
@@ -115,58 +116,60 @@ void main() {
   });
 
   group('agregar a la orden', () {
-    test('producto nuevo: entra al item activo y pide foco en su cantidad', () {
+    testWidgets('producto nuevo: entra arriba, abierto, y pide foco en su cantidad', (tester) async {
+      await tester.pumpWidget(const GetMaterialApp(home: Scaffold()));
       final c = _controller();
-      expect(c.items.length, 1);
-      c.focusQuantityOnNextSelect();
-      c.selectProductForItem(0, _acetaminofen);
+      expect(c.items, isEmpty, reason: 'sin renglón vacío al abrir');
+      expect(c.addProductFromBar(_acetaminofen), isTrue);
+      await tester.pump();
       expect(c.items.single.productId, 'p-acet');
+      expect(c.activeItemIndex.value, 0);
       expect(c.quantityFocusIndex.value, 0);
       c.quantityFocusHandled();
       expect(c.quantityFocusIndex.value, -1);
-    });
-
-    testWidgets('ya estaba en la orden: no se repite, se va al que estaba con foco en la cantidad', (tester) async {
-      await tester.pumpWidget(const GetMaterialApp(home: Scaffold()));
-      final c = _controller();
-      c.selectProductForItem(0, _acetaminofen);
-      c.completeActiveItem();
-      c.addEmptyItem();
-      expect(c.items.length, 2);
-      c.focusQuantityOnNextSelect();
-      c.selectProductForItem(1, _acetaminofen);
-      expect(c.items.length, 1);
-      expect(c.activeItemIndex.value, 0);
-      expect(c.quantityFocusIndex.value, 0);
-      await tester.pump(const Duration(milliseconds: 500));
-      expect(find.text('Producto duplicado'), findsOneWidget);
       await _finishSnacks(tester);
     });
 
-    test('elegir a mano (o con el lector USB) no mueve el foco', () {
+    testWidgets('ya estaba en la orden: no se repite, suma 1 en su sitio y sin aviso', (tester) async {
+      await tester.pumpWidget(const GetMaterialApp(home: Scaffold()));
       final c = _controller();
-      c.selectProductForItem(0, _jabon);
+      c.addProductFromBar(_acetaminofen);
+      c.updateItemPrice(0, 900);
+      c.completeActiveItem();
+      c.addProductFromBar(_jabon);
+      expect(c.items.length, 2);
+      expect(c.addProductFromBar(_acetaminofen), isFalse);
+      expect(c.items.length, 2);
+      expect(c.items[1].productId, 'p-acet');
+      expect(c.items[1].quantity, 2);
+      expect(c.touchedItemIndex.value, 1);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Producto duplicado'), findsNothing);
+      await _finishSnacks(tester);
+    });
+
+    testWidgets('con el lector USB el foco se queda en la barra (la ráfaga sigue)', (tester) async {
+      await tester.pumpWidget(const GetMaterialApp(home: Scaffold()));
+      final c = _controller();
+      c.addProductFromBar(_jabon, fromScan: true);
+      await tester.pump();
+      expect(c.activeItemIndex.value, 0);
       expect(c.quantityFocusIndex.value, -1);
+      await _finishSnacks(tester);
     });
   });
 
   group('buscador de la orden', () {
-    test('"Buscar productos agregados" solo desde 6 productos (o si se está buscando)', () {
+    test('ya no hay "Buscar productos agregados": la misma barra dice "Ya en la orden"', () {
       final c = _controller();
-      for (var i = 0; i < 5; i++) {
-        if (i > 0) c.addEmptyItem();
-        c.selectProductForItem(i, ProductFixtures.createProductEntity(
+      for (var i = 0; i < 6; i++) {
+        c.addProductFromBar(ProductFixtures.createProductEntity(
             id: 'p$i', name: 'Producto $i', sku: 'S$i', barcode: '77000$i'));
-        c.completeActiveItem();
       }
-      expect(c.showItemSearch, isFalse);
-      c.itemSearchQuery.value = 'x';
-      expect(c.showItemSearch, isTrue);
-      c.itemSearchQuery.value = '';
-      c.addEmptyItem();
-      c.selectProductForItem(5, ProductFixtures.createProductEntity(
-          id: 'p5', name: 'Producto 5', sku: 'S5', barcode: '770005'));
-      expect(c.showItemSearch, isTrue);
+      expect(c.items.length, 6);
+      expect(c.isProductInOrder(ProductFixtures.createProductEntity(
+          id: 'otro', name: 'Producto 3', sku: 'Z', barcode: '1')), isTrue);
+      expect(c.isProductInOrder(_jabon), isFalse);
     });
   });
 
@@ -185,10 +188,13 @@ void main() {
         home: Scaffold(
           body: ProductSelectorWidget(
             controller: c,
-            autoActivate: true,
-            activateOnTextFieldTap: true,
+            asBar: true,
             scanCode: scan,
-            onProductSelected: onSelected,
+            onProductSelected: (_) {},
+            onAddProduct: (p, fromScan) {
+              onSelected(p);
+              return c.addProductFromBar(p, fromScan: fromScan);
+            },
           ),
         ),
       ));
@@ -203,12 +209,13 @@ void main() {
       // Un solo campo: no está el renglón vacío "Seleccionar producto".
       expect(find.text('Seleccionar producto'), findsNothing);
       expect(find.byType(TextField), findsOneWidget);
-      expect(find.text('Nombre, SKU o leer código'), findsOneWidget);
+      expect(find.text('Agregar: nombre, SKU o código'), findsOneWidget);
 
       await pumpSelector(tester, const Size(1280, 800),
           scan: () async => null, onSelected: (_) {});
       expect(find.byType(BarcodeScanButton), findsNothing);
       expect(find.byType(TextField), findsOneWidget);
+      expect(find.text('Agregar producto: nombre, SKU o leer código'), findsOneWidget);
     });
 
     testWidgets('escritorio: buscar por nombre y Enter elige el primero; Escape no esconde el campo', (tester) async {
@@ -235,10 +242,7 @@ void main() {
       Product? selected;
       await pumpSelector(tester, const Size(390, 844),
           scan: () async => '7702057012345',
-          onSelected: (p) {
-            selected = p;
-            c.selectProductForItem(0, p);
-          });
+          onSelected: (p) => selected = p);
       await tester.tap(find.byType(BarcodeScanButton));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
@@ -258,7 +262,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       expect(selected, isNull);
-      expect(c.items.single.productId, isEmpty);
+      expect(c.items, isEmpty);
       expect(find.text('Producto no encontrado'), findsOneWidget);
       expect(find.textContaining('1111111111111'), findsWidgets);
       await _finishSnacks(tester);
@@ -270,12 +274,14 @@ void main() {
           scan: () async => null, onSelected: (_) => fail('no debía agregar'));
       await tester.tap(find.byType(BarcodeScanButton));
       await tester.pump(const Duration(milliseconds: 100));
-      expect(c.items.single.productId, isEmpty);
+      expect(c.items, isEmpty);
     });
 
     testWidgets('el item pide foco: la cantidad queda lista para escribir', (tester) async {
+      await tester.pumpWidget(const GetMaterialApp(home: Scaffold()));
       final c = _controller();
-      c.selectProductForItem(0, _acetaminofen);
+      c.addProductFromBar(_acetaminofen);
+      await tester.pump();
       final item = c.items.first;
       await tester.pumpWidget(GetMaterialApp(
         home: Scaffold(
@@ -289,7 +295,6 @@ void main() {
               onQuantityChanged: (_) {},
               onPriceChanged: (_) {},
               onDiscountChanged: (_) {},
-              onProductSelected: (_) {},
             ),
           ),
         ),
@@ -301,6 +306,7 @@ void main() {
           find.descendant(of: qty, matching: find.byType(EditableText)));
       expect(field.focusNode.hasFocus, isTrue);
       expect(c.quantityFocusIndex.value, -1);
+      await _finishSnacks(tester);
     });
   });
 }

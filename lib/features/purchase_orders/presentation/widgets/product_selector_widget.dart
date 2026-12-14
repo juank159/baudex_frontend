@@ -4,10 +4,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import '../../../products/domain/entities/product.dart';
+import '../../domain/services/scanned_product_rules.dart';
 import '../controllers/purchase_order_form_controller.dart';
 import '../../../../app/core/theme/elegant_light_theme.dart';
 import '../../../../app/core/utils/formatters.dart';
 import '../../../../app/shared/widgets/barcode_scan_button.dart';
+
+/// Agrega [product] a la orden desde la barra. Devuelve `true` si entró
+/// como renglón nuevo (el foco pasa a su cantidad) y `false` si ya estaba
+/// (se sumó 1 y el foco se queda en la barra).
+typedef AddProductToOrder = bool Function(Product product, bool fromScan);
 
 class ProductSelectorWidget extends StatefulWidget {
   final Product? selectedProduct;
@@ -17,6 +23,17 @@ class ProductSelectorWidget extends StatefulWidget {
   final String? hint;
   final bool activateOnTextFieldTap;
   final bool autoActivate;
+
+  /// Barra fija "Agregar producto" de la orden: el campo siempre abierto,
+  /// los resultados flotan debajo (tapan la lista, no la empujan) y después
+  /// de elegir se limpia para leer el siguiente.
+  final bool asBar;
+
+  /// En modo barra: ¿el producto ya está en la orden? ("Ya en la orden").
+  final bool Function(Product product)? isInOrder;
+
+  /// En modo barra: agrega el producto (ver [AddProductToOrder]).
+  final AddProductToOrder? onAddProduct;
 
   /// Cómo se lee el código con la cámara (en pruebas se cambia; en la app
   /// es la misma pantalla de escaneo de la factura).
@@ -31,6 +48,9 @@ class ProductSelectorWidget extends StatefulWidget {
     this.hint,
     this.activateOnTextFieldTap = false,
     this.autoActivate = false,
+    this.asBar = false,
+    this.isInOrder,
+    this.onAddProduct,
     this.scanCode = scanBarcodeWithCamera,
   });
 
@@ -47,6 +67,19 @@ class ProductSelectorWidgetState extends State<ProductSelectorWidget> {
   String _lastSearchTerm = '';
   Timer? _debounceTimer;
   int _selectedIndex = -1; // Para navegación con teclas
+  final FocusNode _keysFocus = FocusNode(skipTraversal: true);
+  final OverlayPortalController _resultsOverlay = OverlayPortalController();
+  final LayerLink _barLink = LayerLink();
+  double _barWidth = 0;
+  bool _scanning = false;
+
+  /// Pone el foco en el campo (la barra lo recupera tras sumar un repetido
+  /// o al cerrar un renglón).
+  void requestFocus() {
+    if (!mounted) return;
+    if (!_showSearchField) setState(() => _showSearchField = true);
+    _focusNode.requestFocus();
+  }
 
   PurchaseOrderFormController? get _purchaseOrderController {
     if (widget.controller != null) {
@@ -64,7 +97,10 @@ class ProductSelectorWidgetState extends State<ProductSelectorWidget> {
   void initState() {
     super.initState();
     _searchController.addListener(_onSearchChanged);
-    if (widget.autoActivate) {
+    _focusNode.addListener(_onFocusChanged);
+    if (widget.asBar) {
+      _showSearchField = true;
+    } else if (widget.autoActivate) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         setState(() {
@@ -81,7 +117,9 @@ class ProductSelectorWidgetState extends State<ProductSelectorWidget> {
       _debounceTimer?.cancel();
       _searchController.removeListener(_onSearchChanged);
       _searchController.dispose();
+      _focusNode.removeListener(_onFocusChanged);
       _focusNode.dispose();
+      _keysFocus.dispose();
     } catch (e) {
     }
     super.dispose();
@@ -126,17 +164,16 @@ class ProductSelectorWidgetState extends State<ProductSelectorWidget> {
       );
     }
 
+    if (widget.asBar) return _buildBar(context);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Display del producto actual (en un item sin producto no se
-        // muestra: queda solo el campo de búsqueda).
-        if (!_searchOnly)
-          _buildSimpleProductDisplay(context, widget.selectedProduct),
+        _buildSimpleProductDisplay(context, widget.selectedProduct),
 
         // Campo de búsqueda
         if (_showSearchField) ...[
-          if (!_searchOnly) const SizedBox(height: 4),
+          const SizedBox(height: 4),
           _buildSearchField(context),
         ],
 
@@ -156,6 +193,67 @@ class ProductSelectorWidgetState extends State<ProductSelectorWidget> {
         ],
       ],
     );
+  }
+
+  // ==================== MODO BARRA ====================
+
+  bool get _hasPopup =>
+      _searchResults.isNotEmpty ||
+      (!_isSearching && _searchController.text.trim().length >= 2 &&
+          _lastSearchTerm == _searchController.text.trim());
+
+  void _syncOverlay() {
+    final show = widget.asBar && _focusNode.hasFocus && _hasPopup;
+    if (show && !_resultsOverlay.isShowing) {
+      _resultsOverlay.show();
+    } else if (!show && _resultsOverlay.isShowing) {
+      _resultsOverlay.hide();
+    }
+  }
+
+  void _onFocusChanged() {
+    if (!mounted || !widget.asBar) return;
+    setState(_syncOverlay);
+  }
+
+  Widget _buildBar(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncOverlay();
+    });
+    final maxHeight = canScanWithCamera(context)
+        ? MediaQuery.sizeOf(context).height * 0.4
+        : 300.0;
+    return LayoutBuilder(builder: (context, constraints) {
+      _barWidth = constraints.maxWidth;
+      return CompositedTransformTarget(
+        link: _barLink,
+        child: OverlayPortal(
+          controller: _resultsOverlay,
+          overlayChildBuilder: (_) => Positioned(
+            width: _barWidth,
+            child: CompositedTransformFollower(
+              link: _barLink,
+              showWhenUnlinked: false,
+              targetAnchor: Alignment.bottomLeft,
+              offset: const Offset(0, 4),
+              // Tocar un resultado no le quita el foco a la barra.
+              child: TextFieldTapRegion(
+                child: Material(
+                  color: Colors.transparent,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: maxHeight),
+                    child: _searchResults.isNotEmpty
+                        ? _buildSearchResults(context, maxHeight: maxHeight)
+                        : _buildNoResultsMessage(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          child: _buildSearchField(context),
+        ),
+      );
+    });
   }
 
   Widget _buildSimpleProductDisplay(BuildContext context, Product? product) {
@@ -308,11 +406,19 @@ class ProductSelectorWidgetState extends State<ProductSelectorWidget> {
         boxShadow: ElegantLightTheme.elevatedShadow,
       ),
       child: KeyboardListener(
-        focusNode: FocusNode(),
+        focusNode: _keysFocus,
         onKeyEvent: _handleKeyEvent,
         child: TextField(
           controller: _searchController,
           focusNode: _focusNode,
+          // La barra no pierde el foco con Enter: así una ráfaga del lector
+          // sigue escribiendo aquí.
+          onEditingComplete: widget.asBar ? () {} : null,
+          onTapOutside: widget.asBar
+              ? (_) {
+                  if (_focusNode.hasFocus) _focusNode.unfocus();
+                }
+              : null,
           style: const TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.w500,
@@ -322,9 +428,13 @@ class ProductSelectorWidgetState extends State<ProductSelectorWidget> {
             // Un solo campo: nombre, SKU o el código (cámara en celular,
             // lector USB en escritorio). ↑↓ y Enter siguen funcionando.
             // En celular, corto para que quepa junto al botón del lector.
-            hintText: canScanWithCamera(context)
-                ? 'Nombre, SKU o leer código'
-                : 'Buscar por nombre, SKU o leer código',
+            hintText: widget.asBar
+                ? (canScanWithCamera(context)
+                    ? 'Agregar: nombre, SKU o código'
+                    : 'Agregar producto: nombre, SKU o leer código')
+                : canScanWithCamera(context)
+                    ? 'Nombre, SKU o leer código'
+                    : 'Buscar por nombre, SKU o leer código',
             hintStyle: const TextStyle(
               color: ElegantLightTheme.textTertiary,
               fontSize: 13,
@@ -385,34 +495,41 @@ class ProductSelectorWidgetState extends State<ProductSelectorWidget> {
     );
   }
 
-  /// Lee un código con la cámara: si el producto existe, se agrega a la
-  /// orden (o se va al que ya estaba) con el foco en la cantidad; si no,
-  /// aviso claro. La búsqueda es en el equipo: sirve sin internet.
+  /// Lee un código con la cámara: si el producto existe se agrega a la
+  /// orden (o suma 1 si ya estaba); si no, aviso claro. La búsqueda es en el
+  /// equipo: sirve sin internet. Un segundo toque mientras la cámara está
+  /// abierta no hace nada.
   Future<void> _openCameraScanner() async {
     final controller = _purchaseOrderController;
-    if (controller == null) return;
-    String? code;
+    if (controller == null || _scanning) return;
+    _scanning = true;
     try {
-      code = await widget.scanCode();
-    } catch (_) {
-      controller.notifyScannerError();
-      return;
+      String? code;
+      try {
+        code = await widget.scanCode();
+      } catch (_) {
+        controller.notifyScannerError();
+        return;
+      }
+      if (code == null || !mounted) return;
+      final product = await controller.findProductByScannedCode(code);
+      if (!mounted) return;
+      if (product == null) {
+        controller.notifyScannedCodeNotFound(code);
+        _focusNode.requestFocus();
+        return;
+      }
+      // Cámara (celular): como elegirlo de la lista, el foco pasa a la
+      // cantidad del renglón nuevo.
+      _selectProduct(product);
+    } finally {
+      _scanning = false;
     }
-    if (code == null || !mounted) return;
-    final product = await controller.findProductByScannedCode(code);
-    if (!mounted) return;
-    if (product == null) {
-      controller.notifyScannedCodeNotFound(code);
-      _focusNode.requestFocus();
-      return;
-    }
-    controller.focusQuantityOnNextSelect();
-    _selectProduct(product);
   }
 
-  Widget _buildSearchResults(BuildContext context) {
+  Widget _buildSearchResults(BuildContext context, {double maxHeight = 300}) {
     return Container(
-      constraints: const BoxConstraints(maxHeight: 300),
+      constraints: BoxConstraints(maxHeight: maxHeight),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(8),
@@ -443,13 +560,14 @@ class ProductSelectorWidgetState extends State<ProductSelectorWidget> {
     bool isKeyboardSelected,
   ) {
     final isSelected = widget.selectedProduct?.id == product.id;
+    final inOrder = widget.isInOrder?.call(product) ?? false;
 
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: () => _selectProduct(product),
         child: Container(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.all(widget.asBar ? 12 : 16),
           decoration: BoxDecoration(
             color:
                 isKeyboardSelected
@@ -496,6 +614,7 @@ class ProductSelectorWidgetState extends State<ProductSelectorWidget> {
               ),
 
               // Precio
+              if (product.sellingPrice != null) const SizedBox(width: 8),
               if (product.sellingPrice != null)
                 Text(
                   AppFormatters.formatCurrency(product.sellingPrice!),
@@ -505,6 +624,27 @@ class ProductSelectorWidgetState extends State<ProductSelectorWidget> {
                     color: Colors.green.shade600,
                   ),
                 ),
+
+              if (inOrder) ...[
+                const SizedBox(width: 8),
+                Container(
+                  key: const ValueKey('po_in_order_tag'),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: ElegantLightTheme.primaryBlue.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Text(
+                    'Ya en la orden',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: ElegantLightTheme.primaryBlueDark,
+                    ),
+                  ),
+                ),
+              ],
 
               // Indicador de selección
               const SizedBox(width: 8),
@@ -559,22 +699,60 @@ class ProductSelectorWidgetState extends State<ProductSelectorWidget> {
                   ? _searchResults.length - 1
                   : _selectedIndex - 1;
         });
-      } else if (event.logicalKey == LogicalKeyboardKey.enter) {
-        _handleEnterKey();
       } else if (event.logicalKey == LogicalKeyboardKey.escape) {
         _closeSearch();
       }
     }
+    // Enter también sin resultados: el lector USB escribe el código y da
+    // Enter antes de que termine la búsqueda.
+    if (event is KeyDownEvent &&
+        (event.logicalKey == LogicalKeyboardKey.enter ||
+            event.logicalKey == LogicalKeyboardKey.numpadEnter)) {
+      _handleEnterKey();
+    }
   }
 
   void _handleEnterKey() {
-    if (_searchResults.isNotEmpty) {
-      if (_selectedIndex >= 0 && _selectedIndex < _searchResults.length) {
-        _selectProduct(_searchResults[_selectedIndex]);
-      } else {
-        // Si no hay selección con teclas, usar el primero
-        _selectProduct(_searchResults.first);
-      }
+    final text = _searchController.text.trim();
+    final resultsAreFor = _searchResults.isNotEmpty &&
+        !_isSearching &&
+        _lastSearchTerm == text;
+    if (resultsAreFor || (!widget.asBar && _searchResults.isNotEmpty)) {
+      // Si lo escrito es exactamente el código de un resultado, ese; si no,
+      // el marcado con las flechas (o el primero).
+      final exact = pickScannedProduct(_searchResults, text);
+      final pick = exact ??
+          (_selectedIndex >= 0 && _selectedIndex < _searchResults.length
+              ? _searchResults[_selectedIndex]
+              : _searchResults.first);
+      _selectProduct(pick, fromScan: exact != null);
+      return;
+    }
+    if (widget.asBar && text.isNotEmpty) _enterBeforeResults(text);
+  }
+
+  /// Enter con un texto cuya búsqueda aún no terminó (lector USB): busca el
+  /// código exacto en el equipo. El campo se limpia de una vez para que la
+  /// siguiente lectura de la ráfaga no se mezcle con esta. Si no es un
+  /// código, vuelve el texto y se muestran los resultados de la búsqueda.
+  Future<void> _enterBeforeResults(String text) async {
+    final controller = _purchaseOrderController;
+    if (controller == null) return;
+    _debounceTimer?.cancel();
+    _searchController.clear();
+    final product = await controller.findProductByScannedCode(text);
+    if (!mounted) return;
+    if (product != null) {
+      _selectProduct(product, fromScan: true);
+      return;
+    }
+    if (_searchController.text.isEmpty) {
+      _searchController.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+      _debounceTimer?.cancel();
+      await _performSearch(text);
     }
   }
 
@@ -599,17 +777,16 @@ class ProductSelectorWidgetState extends State<ProductSelectorWidget> {
     });
   }
 
-  /// Item todavía sin producto: un solo campo de búsqueda, siempre abierto.
-  bool get _searchOnly => widget.autoActivate && widget.selectedProduct == null;
-
   void _closeSearch() {
     _debounceTimer?.cancel();
     setState(() {
-      _showSearchField = _searchOnly;
+      _showSearchField = widget.asBar;
       _searchController.clear();
       _searchResults.clear();
       _isSearching = false;
       _selectedIndex = -1;
+      _lastSearchTerm = '';
+      _syncOverlay();
     });
   }
 
@@ -667,6 +844,12 @@ class ProductSelectorWidgetState extends State<ProductSelectorWidget> {
         results = await _purchaseOrderController!.searchProducts(query);
       }
 
+      // Llegó tarde: ya se escribió otra cosa (o se limpió).
+      if (mounted && _searchController.text.trim() != query) {
+        setState(() => _isSearching = false);
+        return;
+      }
+
       if (mounted) {
         setState(() {
           _searchResults.clear();
@@ -678,6 +861,7 @@ class ProductSelectorWidgetState extends State<ProductSelectorWidget> {
           _isSearching = false;
           _selectedIndex =
               _searchResults.isNotEmpty ? 0 : -1; // Auto-seleccionar el primero
+          _syncOverlay();
         });
       }
     } catch (e) {
@@ -690,7 +874,18 @@ class ProductSelectorWidgetState extends State<ProductSelectorWidget> {
     }
   }
 
-  void _selectProduct(Product product) {
+  void _selectProduct(Product product, {bool fromScan = false}) {
+    if (widget.asBar) {
+      _closeSearch();
+      final isNew =
+          widget.onAddProduct?.call(product, fromScan) ??
+              (widget.onProductSelected(product) != false);
+      // Ya estaba en la orden (se sumó 1) o llegó del lector USB: el foco
+      // se queda aquí para la siguiente lectura. Sin aviso flotante: el
+      // renglón resaltado basta.
+      if (!isNew || fromScan) _focusNode.requestFocus();
+      return;
+    }
     widget.onProductSelected(product);
     _closeSearch();
 

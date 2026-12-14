@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:get/get.dart';
 import '../../../../app/config/themes/app_colors.dart';
 import '../../../../app/config/themes/app_dimensions.dart';
 import '../../../../app/core/utils/formatters.dart';
 import '../../../../app/core/theme/elegant_light_theme.dart';
 import '../controllers/purchase_order_form_controller.dart';
-import 'product_selector_widget.dart';
 
-enum _ItemState { searchOnly, fullForm, completed }
+/// Campos de un renglón abierto. Cerrado: tarjeta compacta (~60 px).
+enum _ItemState { fullForm, completed }
+
+/// Fondo azul claro con que se resalta el renglón recién agregado o sumado.
+const Color _highlightColor = Color(0xFFDBEAFE);
 
 class ProductItemFormWidget extends StatefulWidget {
   final PurchaseOrderItemForm item;
@@ -20,11 +22,31 @@ class ProductItemFormWidget extends StatefulWidget {
   final VoidCallback? onRemove;
   final VoidCallback? onComplete;
   final VoidCallback? onEdit;
-  final Function(dynamic) onProductSelected;
 
-  /// Poner el foco en la cantidad (después de leer un código con la cámara).
+  /// Ya no se cambia el producto dentro del renglón (se quita y se agrega
+  /// otro desde la barra); se conserva por compatibilidad.
+  final Function(dynamic)? onProductSelected;
+
+  /// Poner el foco en la cantidad (renglón recién agregado).
   final bool focusQuantity;
   final VoidCallback? onQuantityFocusHandled;
+
+  /// Poner el foco en el costo (al llevar al usuario a uno sin costo).
+  final bool focusCost;
+  final VoidCallback? onCostFocusHandled;
+
+  /// Número que se muestra (#): el orden de llegada, no la posición.
+  final int? displayNumber;
+
+  /// Resaltado breve (recién agregado o sumado).
+  final bool isHighlighted;
+
+  /// Esc: cierra el renglón sin perder lo escrito.
+  final VoidCallback? onCollapse;
+
+  /// Devolver el foco a la barra "Agregar producto" (tras Enter en el costo
+  /// o Esc).
+  final VoidCallback? onRequestSearchFocus;
 
   // Multi-moneda: cuando están seteados, el campo "Precio" acepta el valor
   // EN la moneda extranjera y se convierte a base internamente.
@@ -44,9 +66,15 @@ class ProductItemFormWidget extends StatefulWidget {
     this.onRemove,
     this.onComplete,
     this.onEdit,
-    required this.onProductSelected,
+    this.onProductSelected,
     this.focusQuantity = false,
     this.onQuantityFocusHandled,
+    this.focusCost = false,
+    this.onCostFocusHandled,
+    this.displayNumber,
+    this.isHighlighted = false,
+    this.onCollapse,
+    this.onRequestSearchFocus,
     this.foreignCurrency,
     this.baseCurrency = 'COP',
     this.exchangeRate,
@@ -80,6 +108,7 @@ class _ProductItemFormWidgetState extends State<ProductItemFormWidget>
   late TextEditingController _quantityController;
   final FocusNode _quantityFocus = FocusNode();
   late TextEditingController _priceController;
+  final FocusNode _priceFocus = FocusNode();
   late TextEditingController _discountController;
   bool _isUpdatingInternally = false;
 
@@ -87,15 +116,19 @@ class _ProductItemFormWidgetState extends State<ProductItemFormWidget>
   late Animation<double> _fieldsOpacity;
   late Animation<Offset> _fieldsSlide;
 
-  _ItemState get _currentState {
-    if (widget.item.isValid && !widget.isActive) {
-      return _ItemState.completed;
-    }
-    if (widget.isActive && widget.item.productId.isEmpty) {
-      return _ItemState.searchOnly;
-    }
-    return widget.isActive ? _ItemState.fullForm : _ItemState.completed;
-  }
+  _ItemState get _currentState =>
+      widget.isActive ? _ItemState.fullForm : _ItemState.completed;
+
+  String get _number => '#${widget.displayNumber ?? widget.index + 1}';
+
+  /// ¿Cambió algún valor que muestran los campos? (`PurchaseOrderItemForm`
+  /// no define `==`: comparar el objeto reescribiría los textos en cada
+  /// redibujo.)
+  static bool _valuesChanged(PurchaseOrderItemForm a, PurchaseOrderItemForm b) =>
+      a.quantity != b.quantity ||
+      a.unitPrice != b.unitPrice ||
+      a.foreignUnitPrice != b.foreignUnitPrice ||
+      a.discountPercentage != b.discountPercentage;
 
   /// Texto inicial del input de precio según modo (base o foreign).
   /// Usa el formato es_CO consistente con PriceInputFormatter:
@@ -135,38 +168,57 @@ class _ProductItemFormWidgetState extends State<ProductItemFormWidget>
       CurvedAnimation(parent: _fieldsAnimController, curve: Curves.easeOut),
     );
 
-    if (widget.item.productId.isNotEmpty && widget.isActive) {
+    if (widget.isActive) {
       _fieldsAnimController.value = 1.0;
     }
-    if (widget.focusQuantity) _focusQuantitySoon();
+    if (widget.focusQuantity) _focusSoon(cost: false);
+    if (widget.focusCost) _focusSoon(cost: true);
   }
 
-  /// Foco en la cantidad, con todo el texto seleccionado para escribir
-  /// encima, cuando el formulario ya terminó de abrirse.
-  void _focusQuantitySoon() {
-    Future.delayed(const Duration(milliseconds: 400), () {
+  /// Foco en la cantidad (o el costo), con el texto seleccionado para
+  /// escribir encima, en cuanto el renglón está construido.
+  void _focusSoon({required bool cost}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      widget.onQuantityFocusHandled?.call();
+      if (cost) {
+        widget.onCostFocusHandled?.call();
+      } else {
+        widget.onQuantityFocusHandled?.call();
+      }
       if (_currentState != _ItemState.fullForm) return;
-      _quantityFocus.requestFocus();
-      _quantityController.selection = TextSelection(
-        baseOffset: 0,
-        extentOffset: _quantityController.text.length,
-      );
+      final node = cost ? _priceFocus : _quantityFocus;
+      final text = cost ? _priceController : _quantityController;
+      node.requestFocus();
+      text.selection =
+          TextSelection(baseOffset: 0, extentOffset: text.text.length);
     });
+  }
+
+  /// Enter en el costo = "Agregar": cierra el renglón y el foco vuelve a la
+  /// barra para leer el siguiente.
+  void _submitRow() {
+    if (!widget.item.isValid) return;
+    widget.onComplete?.call();
+    widget.onRequestSearchFocus?.call();
+  }
+
+  /// Esc: cierra sin perder lo escrito y devuelve el foco a la barra.
+  void _collapse() {
+    widget.onCollapse?.call();
+    widget.onRequestSearchFocus?.call();
   }
 
   @override
   void didUpdateWidget(ProductItemFormWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    if (widget.focusQuantity && !oldWidget.focusQuantity) _focusQuantitySoon();
+    if (widget.focusQuantity && !oldWidget.focusQuantity) {
+      _focusSoon(cost: false);
+    }
+    if (widget.focusCost && !oldWidget.focusCost) _focusSoon(cost: true);
 
-    // Animar campos al seleccionar producto
-    if (oldWidget.item.productId.isEmpty &&
-        widget.item.productId.isNotEmpty &&
-        widget.isActive) {
-      _fieldsAnimController.forward();
+    if (!oldWidget.isActive && widget.isActive) {
+      _fieldsAnimController.forward(from: 0);
     }
 
     // Detectar cambios de contexto multi-moneda que exigen refrescar el
@@ -176,53 +228,33 @@ class _ProductItemFormWidgetState extends State<ProductItemFormWidget>
             oldWidget.exchangeRate != widget.exchangeRate ||
             oldWidget.baseCurrency != widget.baseCurrency;
 
-    // Actualizar controllers si cambian externamente
-    if ((oldWidget.item != widget.item || currencyContextChanged) &&
+    // Actualizar los textos solo si un valor cambió desde fuera (p. ej. +1
+    // al leer de nuevo el mismo código), no por lo que se está escribiendo.
+    if ((_valuesChanged(oldWidget.item, widget.item) ||
+            currencyContextChanged) &&
         !_isUpdatingInternally) {
+      // Después del frame: cambiar el texto durante el build avisa al Form.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        if (widget.item.quantity > 0) {
-          _quantityController.text = widget.item.quantity.toString();
-        }
-        // Refrescar precio según modo actual (base o foreign).
-        final newPriceText = _initialPriceText();
-        if (_priceController.text != newPriceText) {
-          _priceController.text = newPriceText;
-        }
-        if (widget.item.discountPercentage > 0) {
-          _discountController.text =
-              widget.item.discountPercentage.toStringAsFixed(0);
-        }
+        if (mounted) _syncTexts();
       });
     }
     if (_isUpdatingInternally) _isUpdatingInternally = false;
+  }
 
-    // Si se activa para edición y ya tiene producto, mostrar campos + auto-scroll
-    if (!oldWidget.isActive && widget.isActive && widget.item.productId.isNotEmpty) {
-      _fieldsAnimController.forward();
-      // Auto-scroll after form expansion animation completes
-      Future.delayed(const Duration(milliseconds: 400), () {
-        if (!mounted) return;
-        Scrollable.ensureVisible(
-          context,
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeInOut,
-          alignment: 0.15,
-        );
-      });
-    }
-
-    // Auto-scroll when becoming active (even without product selected)
-    if (!oldWidget.isActive && widget.isActive && widget.item.productId.isEmpty) {
-      Future.delayed(const Duration(milliseconds: 350), () {
-        if (!mounted) return;
-        Scrollable.ensureVisible(
-          context,
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeInOut,
-          alignment: 0.15,
-        );
-      });
+  void _syncTexts() {
+    {
+      final qtyText = widget.item.quantity.toString();
+      if (widget.item.quantity > 0 && _quantityController.text != qtyText) {
+        _quantityController.text = qtyText;
+      }
+      final newPriceText = _initialPriceText();
+      if (_priceController.text != newPriceText) {
+        _priceController.text = newPriceText;
+      }
+      if (widget.item.discountPercentage > 0) {
+        final d = widget.item.discountPercentage.toStringAsFixed(0);
+        if (_discountController.text != d) _discountController.text = d;
+      }
     }
   }
 
@@ -231,6 +263,7 @@ class _ProductItemFormWidgetState extends State<ProductItemFormWidget>
     _quantityController.dispose();
     _quantityFocus.dispose();
     _priceController.dispose();
+    _priceFocus.dispose();
     _discountController.dispose();
     _fieldsAnimController.dispose();
     super.dispose();
@@ -238,7 +271,7 @@ class _ProductItemFormWidgetState extends State<ProductItemFormWidget>
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedSwitcher(
+    final switcher = AnimatedSwitcher(
       duration: const Duration(milliseconds: 300),
       switchInCurve: Curves.easeOut,
       switchOutCurve: Curves.easeIn,
@@ -254,85 +287,24 @@ class _ProductItemFormWidgetState extends State<ProductItemFormWidget>
       },
       child: _buildByState(),
     );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.escape): _collapse,
+        },
+        child: switcher,
+      ),
+    );
   }
 
   Widget _buildByState() {
     switch (_currentState) {
-      case _ItemState.searchOnly:
-        return _buildSearchOnly();
       case _ItemState.fullForm:
         return _buildFullForm();
       case _ItemState.completed:
         return _buildCompletedCard();
     }
-  }
-
-  // ==================== ESTADO 1: Solo búsqueda ====================
-
-  Widget _buildSearchOnly() {
-    return Container(
-      key: const ValueKey('search_only'),
-      margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.primary.withOpacity(0.4), width: 1.5),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  gradient: AppColors.primaryGradient,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  '#${widget.index + 1}',
-                  style: const TextStyle(
-                    color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Buscar producto',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
-                ),
-              ),
-              if (widget.onRemove != null)
-                // Quitar el renglón vacío: discreto, en el encabezado.
-                IconButton(
-                  key: const ValueKey('po_remove_empty_item'),
-                  onPressed: widget.onRemove,
-                  icon: const Icon(Icons.close_rounded,
-                      size: 18, color: ElegantLightTheme.textTertiary),
-                  padding: const EdgeInsets.all(2),
-                  constraints:
-                      const BoxConstraints(minWidth: 28, minHeight: 28),
-                  splashRadius: 16,
-                  tooltip: 'Quitar este renglón',
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          ProductSelectorWidget(
-            selectedProduct: null,
-            controller: Get.find<PurchaseOrderFormController>(),
-            hint: 'Nombre, SKU o código...',
-            activateOnTextFieldTap: true,
-            autoActivate: true,
-            onProductSelected: widget.onProductSelected,
-            onClearProduct: () {},
-          ),
-        ],
-      ),
-    );
   }
 
   // ==================== ESTADO 2: Formulario completo ====================
@@ -343,11 +315,13 @@ class _ProductItemFormWidgetState extends State<ProductItemFormWidget>
     final total = subtotal - discountAmt;
     final isValid = widget.item.isValid;
 
-    return Container(
+    // Resaltado: solo el color de fondo (sin sombras con desenfoque).
+    return AnimatedContainer(
       key: const ValueKey('full_form'),
-      margin: const EdgeInsets.only(bottom: 6),
+      duration: const Duration(milliseconds: 400),
+      curve: Curves.easeOut,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: widget.isHighlighted ? _highlightColor : Colors.white,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: AppColors.primary, width: 1.5),
       ),
@@ -393,15 +367,16 @@ class _ProductItemFormWidgetState extends State<ProductItemFormWidget>
       child: Row(
         children: [
           Container(
-            width: 26,
+            constraints: const BoxConstraints(minWidth: 26),
             height: 26,
+            padding: const EdgeInsets.symmetric(horizontal: 4),
             decoration: BoxDecoration(
               gradient: AppColors.primaryGradient,
               borderRadius: BorderRadius.circular(6),
             ),
             child: Center(
               child: Text(
-                '#${widget.index + 1}',
+                _number,
                 style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11),
               ),
             ),
@@ -415,17 +390,6 @@ class _ProductItemFormWidgetState extends State<ProductItemFormWidget>
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          Material(
-            color: Colors.transparent,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(6),
-              onTap: () => widget.onProductSelected(null),
-              child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: Icon(Icons.swap_horiz, color: Colors.orange.shade700, size: 20),
-              ),
-            ),
-          ),
           if (widget.onRemove != null) ...[
             const SizedBox(width: 4),
             _actionIcon(Icons.close, AppColors.error, widget.onRemove!),
@@ -436,6 +400,9 @@ class _ProductItemFormWidgetState extends State<ProductItemFormWidget>
   }
 
   Widget _buildFieldsRow() {
+    // Celular: etiquetas cortas y sin íconos, para que se vean la cantidad
+    // y un costo de 9 cifras completos.
+    final narrow = MediaQuery.sizeOf(context).width < 600;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -445,10 +412,13 @@ class _ProductItemFormWidgetState extends State<ProductItemFormWidget>
           child: _buildField(
             controller: _quantityController,
             focusNode: _quantityFocus,
-            label: 'Cantidad',
-            icon: Icons.numbers,
+            label: narrow ? 'Cant.' : 'Cantidad',
+            icon: narrow ? null : Icons.numbers,
             keyboardType: TextInputType.number,
             formatters: [FilteringTextInputFormatter.digitsOnly],
+            fieldKey: const ValueKey('po_item_quantity'),
+            textInputAction: TextInputAction.next,
+            onSubmitted: (_) => _priceFocus.requestFocus(),
             onChanged: (value) {
               final qty = int.tryParse(value) ?? 0;
               _isUpdatingInternally = true;
@@ -459,17 +429,23 @@ class _ProductItemFormWidgetState extends State<ProductItemFormWidget>
         const SizedBox(width: 10),
         // Precio unitario — label + conversor en modo moneda extranjera
         Expanded(
-          flex: 3,
+          flex: narrow ? 4 : 3,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
               _buildField(
                 controller: _priceController,
+                focusNode: _priceFocus,
+                fieldKey: const ValueKey('po_item_cost'),
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _submitRow(),
                 label: widget.isForeignMode
-                    ? 'Precio en ${widget.foreignCurrency}'
-                    : 'Precio Unitario',
-                icon: Icons.attach_money,
+                    ? (narrow
+                        ? 'Costo ${widget.foreignCurrency}'
+                        : 'Precio en ${widget.foreignCurrency}')
+                    : (narrow ? 'Costo' : 'Precio Unitario'),
+                icon: narrow ? null : Icons.attach_money,
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
                 // DecimalPriceInputFormatter: convención es_CO estricta.
@@ -502,8 +478,8 @@ class _ProductItemFormWidgetState extends State<ProductItemFormWidget>
           flex: 2,
           child: _buildField(
             controller: _discountController,
-            label: 'Desc. %',
-            icon: Icons.percent,
+            label: narrow ? 'Desc.%' : 'Desc. %',
+            icon: narrow ? null : Icons.percent,
             keyboardType: TextInputType.number,
             formatters: [FilteringTextInputFormatter.allow(RegExp(r'[\d.]'))],
             onChanged: (value) {
@@ -554,19 +530,30 @@ class _ProductItemFormWidgetState extends State<ProductItemFormWidget>
   Widget _buildField({
     required TextEditingController controller,
     required String label,
-    required IconData icon,
+    required IconData? icon,
     required TextInputType keyboardType,
     required List<TextInputFormatter> formatters,
     required ValueChanged<String> onChanged,
     FocusNode? focusNode,
+    Key? fieldKey,
+    TextInputAction? textInputAction,
+    ValueChanged<String>? onSubmitted,
   }) {
     return TextFormField(
+      key: fieldKey,
       controller: controller,
       focusNode: focusNode,
+      textInputAction: textInputAction,
+      // Enter decide a dónde va el foco (onFieldSubmitted), no el sistema.
+      onEditingComplete: onSubmitted == null ? null : () {},
+      onFieldSubmitted: onSubmitted,
+      // Si se edita un renglón de abajo, que el teclado no lo tape.
+      scrollPadding: const EdgeInsets.only(bottom: 120),
       decoration: InputDecoration(
         labelText: label,
         labelStyle: TextStyle(fontSize: 13, color: AppColors.textSecondary),
-        prefixIcon: Icon(icon, size: 18, color: AppColors.primary),
+        prefixIcon:
+            icon == null ? null : Icon(icon, size: 18, color: AppColors.primary),
         contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppDimensions.radiusSmall),
@@ -610,9 +597,9 @@ class _ProductItemFormWidgetState extends State<ProductItemFormWidget>
           SizedBox(
             height: 36,
             child: ElevatedButton.icon(
-              onPressed: isValid ? () => widget.onComplete?.call() : null,
+              onPressed: isValid ? _submitRow : null,
               icon: Icon(Icons.check_circle, size: 18),
-              label: Text(isValid ? 'Agregar' : 'Completar', style: const TextStyle(fontSize: 13)),
+              label: const Text('Agregar', style: TextStyle(fontSize: 13)),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.success,
                 foregroundColor: Colors.white,
@@ -638,14 +625,18 @@ class _ProductItemFormWidgetState extends State<ProductItemFormWidget>
     final discountAmt = subtotal * (widget.item.discountPercentage / 100);
     final total = subtotal - discountAmt;
     final hasDiscount = widget.item.discountPercentage > 0;
+    final pending = !widget.item.isValid;
+    final accent =
+        pending ? ElegantLightTheme.warningOrange : AppColors.success;
 
-    return Container(
+    return AnimatedContainer(
       key: const ValueKey('completed'),
-      margin: const EdgeInsets.only(bottom: 4),
+      duration: const Duration(milliseconds: 400),
+      curve: Curves.easeOut,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: widget.isHighlighted ? _highlightColor : Colors.white,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.success.withOpacity(0.3)),
+        border: Border.all(color: accent.withOpacity(pending ? 0.6 : 0.3)),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
@@ -661,15 +652,18 @@ class _ProductItemFormWidgetState extends State<ProductItemFormWidget>
                   child: Row(
                     children: [
                       Container(
-                        width: 26,
+                        constraints: const BoxConstraints(minWidth: 26),
                         height: 26,
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
                         decoration: BoxDecoration(
-                          gradient: AppColors.successGradient,
+                          gradient: pending
+                              ? ElegantLightTheme.warningGradient
+                              : AppColors.successGradient,
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Center(
                           child: Text(
-                            '#${widget.index + 1}',
+                            _number,
                             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11),
                           ),
                         ),
@@ -687,10 +681,32 @@ class _ProductItemFormWidgetState extends State<ProductItemFormWidget>
                             ),
                             Row(
                               children: [
-                                Text(
-                                  '${widget.item.quantity} x ${AppFormatters.formatCurrency(widget.item.unitPrice)}',
-                                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                                Flexible(
+                                  child: Text(
+                                    '${widget.item.quantity} x ${AppFormatters.formatCurrency(widget.item.unitPrice)}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                                  ),
                                 ),
+                                if (pending) ...[
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      widget.item.unitPrice <= 0
+                                          ? 'Falta el costo'
+                                          : 'Falta la cantidad',
+                                      key: const ValueKey('po_item_pending'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: Color(0xFFB45309),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                                 if (hasDiscount) ...[
                                   const SizedBox(width: 6),
                                   Text(
@@ -703,9 +719,10 @@ class _ProductItemFormWidgetState extends State<ProductItemFormWidget>
                           ],
                         ),
                       ),
+                      const SizedBox(width: 6),
                       Text(
                         AppFormatters.formatCurrency(total),
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.success),
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: pending ? ElegantLightTheme.textTertiary : AppColors.success),
                       ),
                     ],
                   ),

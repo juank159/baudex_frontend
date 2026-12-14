@@ -1,6 +1,9 @@
 // lib/features/purchase_orders/presentation/controllers/purchase_order_form_controller.dart
+import 'dart:async';
+
 import 'package:get/get.dart';
 import 'package:flutter/material.dart';
+import '../../../invoices/presentation/widgets/items_scroll_math.dart';
 import '../../../../app/core/utils/formatters.dart';
 import '../../../../app/shared/widgets/cost_above_price_dialog.dart';
 import '../../../../app/data/local/sync_service.dart';
@@ -19,6 +22,7 @@ import '../../../products/domain/usecases/search_products_usecase.dart';
 import '../../../products/data/repositories/product_offline_repository.dart';
 import '../../../products/domain/services/product_code_rules.dart';
 import '../../domain/services/scanned_product_rules.dart';
+import '../widgets/product_selector_widget.dart';
 import 'purchase_orders_controller.dart';
 import '../../../settings/presentation/controllers/organization_controller.dart';
 import '../../../settings/domain/entities/organization.dart';
@@ -117,11 +121,23 @@ class PurchaseOrderFormController extends GetxController
   /// Item cuya cantidad debe recibir el foco (después de leer un código con
   /// la cámara); -1 si ninguno.
   final RxInt quantityFocusIndex = (-1).obs;
-  bool _focusQuantityOnNextSelect = false;
 
-  // Search within added items
-  final itemSearchController = TextEditingController();
-  final RxString itemSearchQuery = ''.obs;
+  /// Renglón que se acaba de agregar o sumar: se resalta 1,2 s; -1 ninguno.
+  final RxInt touchedItemIndex = (-1).obs;
+  Timer? _touchedTimer;
+  static const Duration touchedHighlight = Duration(milliseconds: 1200);
+
+  /// Renglón cuyo costo debe recibir el foco (al llevar al usuario a un
+  /// producto sin costo); -1 si ninguno.
+  final RxInt costFocusIndex = (-1).obs;
+
+  /// Barra fija "Agregar producto" (para devolverle el foco).
+  final addBarKey = GlobalKey<ProductSelectorWidgetState>();
+
+  /// Clave de cada renglón (por su `localKey`), para traerlo a la vista.
+  final Map<int, GlobalKey> _rowKeys = {};
+  GlobalKey rowKeyFor(PurchaseOrderItemForm item) =>
+      _rowKeys.putIfAbsent(item.localKey, () => GlobalKey());
 
   // ScrollController para la lista de items
   final itemsScrollController = ScrollController();
@@ -174,6 +190,9 @@ class PurchaseOrderFormController extends GetxController
       error.value = '';
       items.clear();
 
+      _touchedTimer?.cancel();
+      _rowKeys.clear();
+
       // Dispose scroll controller
       itemsScrollController.dispose();
 
@@ -214,9 +233,6 @@ class PurchaseOrderFormController extends GetxController
     if (args != null && args.containsKey('purchaseOrderId')) {
       final purchaseOrderId = args['purchaseOrderId'] as String;
       loadPurchaseOrder(purchaseOrderId);
-    } else {
-      // Agregar un item vacío por defecto
-      addEmptyItem();
     }
   }
 
@@ -228,6 +244,7 @@ class PurchaseOrderFormController extends GetxController
 
     // Escuchar cambios en items y en el item activo
     ever(items, (_) {
+      _recomputeDuplicates();
       _validateForm();
       _watchForNewDuplicates();
     });
@@ -266,7 +283,6 @@ class PurchaseOrderFormController extends GetxController
       _safeDispose(contactPersonController, 'contactPersonController');
       _safeDispose(contactPhoneController, 'contactPhoneController');
       _safeDispose(contactEmailController, 'contactEmailController');
-      _safeDispose(itemSearchController, 'itemSearchController');
       _safeDispose(exchangeRateController, 'exchangeRateController');
       _safeDispose(foreignAmountController, 'foreignAmountController');
     } catch (e) {
@@ -369,10 +385,13 @@ class PurchaseOrderFormController extends GetxController
     showDeliveryInfo.value = order.hasDeliveryInfo;
 
     // Cargar items
-    items.value =
-        order.items
-            .map((item) => PurchaseOrderItemForm.fromEntity(item))
-            .toList();
+    // La lista muestra el más reciente arriba (#n arriba, #1 abajo): las
+    // líneas guardadas entran al revés y al guardar se envían otra vez en
+    // su orden original (ver [itemsInLineOrder]).
+    activeItemIndex.value = -1;
+    items.value = order.items.reversed
+        .map((item) => PurchaseOrderItemForm.fromEntity(item))
+        .toList();
 
     // Calcular totales y validar formulario
     calculateTotals();
@@ -399,12 +418,10 @@ class PurchaseOrderFormController extends GetxController
       case 0: // Información básica
         isStepValid.value = hasSupplier && hasValidDate;
         break;
-      case 1: // Items - todos válidos, sin duplicados y sin item en edición
-        isStepValid.value =
-            items.isNotEmpty &&
-            items.every((item) => item.isValid) &&
-            noDupes &&
-            activeItemIndex.value < 0;
+      case 1: // Items: con productos y sin repetidos. Los que no tienen
+        // costo no deshabilitan "Siguiente": al tocarlo avisa y lleva al
+        // primero que falte (ver _validateItems).
+        isStepValid.value = items.isNotEmpty && noDupes;
         break;
       case 2: // Información adicional
         isStepValid.value = true; // Información adicional es opcional
@@ -416,39 +433,109 @@ class PurchaseOrderFormController extends GetxController
 
   // ==================== DETECCIÓN DE DUPLICADOS ====================
 
-  /// Índices de items que están repetidos en la lista (segunda aparición en
-  /// adelante). Compara por productId, nombre, SKU y barcode — si alguno
-  /// coincide con un item previo, se marca como duplicado.
-  Set<int> get duplicateItemIndices {
-    final dupes = <int>{};
-    for (var i = 1; i < items.length; i++) {
-      final a = items[i];
-      if (a.productId.isEmpty) continue;
-      for (var j = 0; j < i; j++) {
-        final b = items[j];
-        if (b.productId.isEmpty) continue;
-        if (_itemsMatch(a, b)) {
-          dupes.add(i);
-          break;
-        }
-      }
-    }
-    return dupes;
+  /// Índices de items que están repetidos en la lista (de la segunda
+  /// aparición en adelante, en orden de llegada). Compara por productId,
+  /// nombre, SKU y barcode. Se calcula una vez por cambio de la lista
+  /// ([_recomputeDuplicates]); la vista solo lo lee.
+  final RxSet<int> duplicateIndices = <int>{}.obs;
+  Set<int> get duplicateItemIndices => duplicateIndices;
+
+  /// Cuántas veces se calcularon los repetidos (prueba de rendimiento).
+  @visibleForTesting
+  int duplicateComputations = 0;
+
+  /// Clave normalizada -> índice del renglón, para saber al instante si un
+  /// producto ya está en la orden ("Ya en la orden").
+  Map<String, int> _itemKeyIndex = const {};
+
+  static List<String> _matchKeys(
+      String id, String name, String sku, String barcode) {
+    final keys = <String>[];
+    if (id.isNotEmpty) keys.add('i:$id');
+    final n = name.trim().toLowerCase();
+    if (n.isNotEmpty) keys.add('n:$n');
+    final k = sku.trim().toLowerCase();
+    if (k.isNotEmpty) keys.add('s:$k');
+    final b = barcode.trim().toLowerCase();
+    if (b.isNotEmpty) keys.add('b:$b');
+    return keys;
   }
 
-  bool _itemsMatch(PurchaseOrderItemForm a, PurchaseOrderItemForm b) {
-    if (a.productId == b.productId) return true;
-    final an = a.productName.trim().toLowerCase();
-    final bn = b.productName.trim().toLowerCase();
-    if (an.isNotEmpty && an == bn) return true;
-    final asku = a.productSku.trim().toLowerCase();
-    final bsku = b.productSku.trim().toLowerCase();
-    if (asku.isNotEmpty && asku == bsku) return true;
-    final abc = a.productBarcode.trim().toLowerCase();
-    final bbc = b.productBarcode.trim().toLowerCase();
-    if (abc.isNotEmpty && abc == bbc) return true;
-    return false;
+  void _recomputeDuplicates() {
+    duplicateComputations++;
+    final seen = <String, int>{};
+    final dupes = <int>{};
+    // Del más viejo (abajo) al más nuevo (arriba): el repetido es el que
+    // llegó después.
+    for (var i = items.length - 1; i >= 0; i--) {
+      final it = items[i];
+      if (it.productId.isEmpty) continue;
+      final keys = _matchKeys(
+          it.productId, it.productName, it.productSku, it.productBarcode);
+      if (keys.any(seen.containsKey)) dupes.add(i);
+      for (final k in keys) {
+        seen.putIfAbsent(k, () => i);
+      }
+    }
+    _itemKeyIndex = seen;
+    if (!(dupes.length == duplicateIndices.length &&
+        dupes.every(duplicateIndices.contains))) {
+      duplicateIndices
+        ..clear()
+        ..addAll(dupes);
+    }
   }
+
+  /// Renglón donde ya está [product] (mismo id, nombre, SKU o código de
+  /// barras), o -1.
+  int indexOfProductInOrder(Product product) {
+    for (final k in _matchKeys(
+        product.id, product.name, product.sku, product.barcode ?? '')) {
+      final i = _itemKeyIndex[k];
+      if (i != null && i < items.length) return i;
+    }
+    return -1;
+  }
+
+  bool isProductInOrder(Product product) =>
+      indexOfProductInOrder(product) >= 0;
+
+  bool _isPending(PurchaseOrderItemForm i) =>
+      i.productId.isNotEmpty && !i.isValid;
+
+  /// Renglones cerrados con producto pero sin costo (o sin cantidad): los
+  /// que el resumen muestra como "n sin costo". El renglón abierto no
+  /// cuenta: se está llenando.
+  int get pendingCostCount {
+    final open = activeItemIndex.value;
+    var n = 0;
+    for (var i = 0; i < items.length; i++) {
+      if (i != open && _isPending(items[i])) n++;
+    }
+    return n;
+  }
+
+  /// Todos los renglones sin costo, abierto incluido (los que impiden
+  /// seguir o guardar).
+  int get pendingCostCountAll => items.where(_isPending).length;
+
+  /// Primer renglón (de arriba) cerrado sin costo; si no hay, el abierto si
+  /// le falta; si no, -1.
+  int get firstPendingIndex {
+    final open = activeItemIndex.value;
+    for (var i = 0; i < items.length; i++) {
+      if (i != open && _isPending(items[i])) return i;
+    }
+    if (open >= 0 && open < items.length && _isPending(items[open])) {
+      return open;
+    }
+    return -1;
+  }
+
+  /// Mensaje al querer seguir con productos sin costo.
+  static String pendingCostMessage(int count) => count == 1
+      ? 'Hay 1 producto sin costo. Complétalo para continuar.'
+      : 'Hay $count productos sin costo. Complétalos para continuar.';
 
   /// Descripción legible de los duplicados encontrados, para mostrar en banner.
   String get duplicatesSummary {
@@ -505,11 +592,22 @@ class PurchaseOrderFormController extends GetxController
   bool _validateItems() {
     bool isValid = true;
 
-    if (items.isEmpty || !items.any((item) => item.isValid)) {
+    if (items.isEmpty) {
       itemsError.value = true;
-      isValid = false;
-    } else {
-      itemsError.value = false;
+      _elegantSnack('Agrega productos',
+          'Busca o lee el código del primer producto.', type: 'warning');
+      return false;
+    }
+    itemsError.value = false;
+
+    // Productos sin costo: avisa y lleva al primero que falte.
+    final pending = pendingCostCountAll;
+    if (pending > 0) {
+      itemsError.value = true;
+      _elegantSnack('Faltan costos', pendingCostMessage(pending),
+          type: 'warning');
+      revealFirstPending();
+      return false;
     }
 
     // Bloquear si hay duplicados — no se avanza ni se guarda con repetidos
@@ -533,74 +631,159 @@ class PurchaseOrderFormController extends GetxController
 
   // ==================== ITEMS MANAGEMENT ====================
 
-  void addEmptyItem() {
-    clearItemSearch();
-    items.add(PurchaseOrderItemForm());
-    activeItemIndex.value = items.length - 1;
+  /// Agrega un producto desde la barra fija (buscado, lector USB o cámara).
+  ///
+  /// - Si ya está en la orden: suma 1 en su renglón, sin moverlo, lo trae a
+  ///   la vista y lo resalta; el foco sigue en la barra. Devuelve `false`.
+  /// - Si es nuevo: entra arriba (índice 0) abierto, con el foco en la
+  ///   cantidad; el renglón que estuviera abierto se cierra (si le falta el
+  ///   costo queda marcado "Falta el costo"). Devuelve `true`.
+  ///
+  /// [fromScan]: leído con el lector USB (código + Enter en la barra). El
+  /// renglón nuevo se abre igual, pero el foco se queda en la barra: si
+  /// pasara a la cantidad, la siguiente lectura de la ráfaga escribiría el
+  /// código en la cantidad.
+  bool addProductFromBar(Product product, {bool fromScan = false}) {
+    final existing = _findExistingIndex(product);
+    if (existing >= 0) {
+      final it = items[existing];
+      items[existing] = it.copyWith(quantity: it.quantity + 1);
+      calculateTotals();
+      _touch(existing);
+      revealItem(existing);
+      return false;
+    }
+    activeItemIndex.value = -1;
+    // Lista nueva de una vez: `RxList.insert` corre los elementos uno a
+    // uno y avisa en cada paso (estados intermedios con repetidos falsos).
+    items.value = [
+      PurchaseOrderItemForm(
+        productId: product.id,
+        productName: product.name,
+        productSku: product.sku,
+        productBarcode: product.barcode ?? '',
+        quantity: 1,
+        unitPrice: 0.0, // el costo se escribe, como siempre
+      ),
+      ...items,
+    ];
+    _shiftIndicesAfterInsert();
+    activeItemIndex.value = 0;
     calculateTotals();
-    // Auto-scroll al nuevo item después de que el frame se renderice
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (itemsScrollController.hasClients) {
-        itemsScrollController.animateTo(
-          itemsScrollController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOut,
-        );
-      }
+    _touch(0);
+    // El foco a la cantidad cuando la lista ya subió: si se pidiera antes,
+    // el campo se haría visible por su cuenta y cortaría la subida.
+    final newKey = items[0].localKey;
+    revealItem(0, then: () {
+      if (fromScan) return;
+      final i = items.indexWhere((it) => it.localKey == newKey);
+      if (i >= 0 && activeItemIndex.value == i) quantityFocusIndex.value = i;
+    });
+    return true;
+  }
+
+  int _findExistingIndex(Product product) {
+    final keys = _matchKeys(
+        product.id, product.name, product.sku, product.barcode ?? '');
+    for (var i = 0; i < items.length; i++) {
+      final it = items[i];
+      if (it.productId.isEmpty) continue;
+      final own = _matchKeys(
+          it.productId, it.productName, it.productSku, it.productBarcode);
+      if (own.any(keys.contains)) return i;
+    }
+    return -1;
+  }
+
+  void _shiftIndicesAfterInsert() {
+    if (touchedItemIndex.value >= 0) touchedItemIndex.value++;
+    if (costFocusIndex.value >= 0) costFocusIndex.value++;
+    if (quantityFocusIndex.value >= 0) quantityFocusIndex.value++;
+  }
+
+  void _touch(int index) {
+    _touchedTimer?.cancel();
+    touchedItemIndex.value = index;
+    _touchedTimer = Timer(touchedHighlight, () {
+      if (!isClosed) touchedItemIndex.value = -1;
     });
   }
 
-  void _scrollToItem(int index) {
-    if (!itemsScrollController.hasClients) return;
-    // Estimar posición: cada item completado ~60px, item activo ~280px
-    final estimatedOffset = index * 65.0;
-    final maxScroll = itemsScrollController.position.maxScrollExtent;
-    itemsScrollController.animateTo(
-      estimatedOffset.clamp(0.0, maxScroll),
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeOut,
-    );
+  /// Trae el renglón [index] a la vista. Un solo dueño del scroll: aquí,
+  /// después del frame. Arriba (índice 0): sube en 200 ms. Otro: posición
+  /// estimada con el alto medio de las filas y luego `ensureVisible` si la
+  /// fila ya está construida.
+  void revealItem(int index, {VoidCallback? then}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await _reveal(index);
+      if (!isClosed) then?.call();
+    });
   }
 
-  /// Productos agregados desde los que se muestra "Buscar productos
-  /// agregados" (con menos, la lista se ve completa de un vistazo).
-  static const int itemSearchMinProducts = 6;
-
-  bool get showItemSearch =>
-      itemSearchQuery.value.isNotEmpty ||
-      items.where((i) => i.productId.isNotEmpty).length >= itemSearchMinProducts;
-
-  void clearItemSearch() {
-    itemSearchQuery.value = '';
-    itemSearchController.clear();
-  }
-
-  /// Retorna los índices originales de items que coinciden con la búsqueda.
-  /// Busca en nombre, SKU y código de barras (case-insensitive).
-  List<int> get filteredItemIndices {
-    final query = itemSearchQuery.value.toLowerCase().trim();
-    if (query.isEmpty) {
-      return List.generate(items.length, (i) => i);
-    }
-    final indices = <int>[];
-    for (var i = 0; i < items.length; i++) {
-      // Siempre mostrar el item activo (en edición) para no desorientar
-      if (i == activeItemIndex.value) {
-        indices.add(i);
-        continue;
+  Future<void> _reveal(int index) async {
+    {
+      if (isClosed || !itemsScrollController.hasClients) return;
+      if (index < 0 || index >= items.length) return;
+      final pos = itemsScrollController.position;
+      if (index == 0) {
+        if (pos.pixels != 0) {
+          await itemsScrollController.animateTo(0,
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOut);
+        }
+        return;
       }
-      final it = items[i];
-      final name = it.productName.toLowerCase();
-      final sku = it.productSku.toLowerCase();
-      final barcode = it.productBarcode.toLowerCase();
-      if (name.contains(query) ||
-          (sku.isNotEmpty && sku.contains(query)) ||
-          (barcode.isNotEmpty && barcode.contains(query))) {
-        indices.add(i);
+      final ctx = _rowKeys[items[index].localKey]?.currentContext;
+      if (ctx == null) {
+        final target = scrollOffsetToReveal(
+          index: index,
+          itemCount: items.length,
+          contentExtent: pos.maxScrollExtent + pos.viewportDimension,
+          viewportExtent: pos.viewportDimension,
+          currentOffset: pos.pixels,
+        );
+        if (target != null) {
+          await itemsScrollController.animateTo(target,
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOut);
+        }
+      }
+      if (isClosed || index >= items.length) return;
+      final built = _rowKeys[items[index].localKey]?.currentContext;
+      if (built != null && built.mounted) {
+        await Scrollable.ensureVisible(built,
+            alignment: 0.3,
+            alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
+            duration: const Duration(milliseconds: 150),
+            curve: Curves.easeOut);
       }
     }
-    return indices;
   }
+
+  /// Abre el primer renglón sin costo, lo trae a la vista y pone el foco en
+  /// su costo.
+  void revealFirstPending() {
+    final i = firstPendingIndex;
+    if (i < 0) return;
+    if (currentStep.value != 1) currentStep.value = 1;
+    activeItemIndex.value = i;
+    costFocusIndex.value = i;
+    revealItem(i);
+  }
+
+  void costFocusHandled() => costFocusIndex.value = -1;
+
+  /// Devuelve el foco a la barra "Agregar producto".
+  void focusAddBar() => addBarKey.currentState?.requestFocus();
+
+  /// Cierra el renglón abierto sin exigir que esté completo (Esc o leer
+  /// otro producto). Lo escrito ya está guardado en el item.
+  void collapseActiveItem() => activeItemIndex.value = -1;
+
+  /// Ítems en el orden en que se agregaron (línea 1 primero): la lista los
+  /// muestra al revés (el más reciente arriba).
+  List<PurchaseOrderItemForm> get itemsInLineOrder =>
+      items.reversed.toList();
 
   void completeActiveItem() {
     if (activeItemIndex.value >= 0 && activeItemIndex.value < items.length) {
@@ -619,13 +802,26 @@ class PurchaseOrderFormController extends GetxController
 
   void removeItem(int index) {
     if (index < 0 || index >= items.length) return;
-    if (items.length > 1) {
+    {
       final removedName = items[index].productName;
-      items.removeAt(index);
-      if (activeItemIndex.value == index) {
-        activeItemIndex.value = -1;
-      } else if (activeItemIndex.value > index) {
-        activeItemIndex.value--;
+      final removed = items[index];
+      // Lista nueva de una vez (ver addProductFromBar).
+      items.value = [
+        for (var i = 0; i < items.length; i++)
+          if (i != index) items[i],
+      ];
+      _rowKeys.remove(removed.localKey);
+      for (final rx in [
+        activeItemIndex,
+        touchedItemIndex,
+        quantityFocusIndex,
+        costFocusIndex,
+      ]) {
+        if (rx.value == index) {
+          rx.value = -1;
+        } else if (rx.value > index) {
+          rx.value--;
+        }
       }
       calculateTotals();
       _elegantSnack(
@@ -908,6 +1104,16 @@ class PurchaseOrderFormController extends GetxController
       return;
     }
 
+    // Productos sin costo: no se guardan a medias. Avisa y lleva al primero.
+    final pending = pendingCostCountAll;
+    if (pending > 0) {
+      _elegantSnack('Faltan costos', pendingCostMessage(pending),
+          type: 'warning');
+      itemsError.value = true;
+      revealFirstPending();
+      return;
+    }
+
     if (!isFormValid.value || !formKey.currentState!.validate()) {
       _elegantSnack(
         'Revisa el formulario',
@@ -964,7 +1170,8 @@ class PurchaseOrderFormController extends GetxController
   }
 
   Future<void> _createPurchaseOrder() async {
-    final validItems = items.where((item) => item.isValid).toList();
+    final validItems =
+        itemsInLineOrder.where((item) => item.isValid).toList();
 
     final params = CreatePurchaseOrderParams(
       supplierId: selectedSupplierId.value,
@@ -1051,7 +1258,7 @@ class PurchaseOrderFormController extends GetxController
               ? currencyController.text.trim()
               : 'COP',
       items:
-          items
+          itemsInLineOrder
               .where((item) => item.isValid)
               .map((item) => item.toUpdateParams())
               .toList(),
@@ -1435,8 +1642,8 @@ class PurchaseOrderFormController extends GetxController
     contactEmailController.clear();
 
     items.clear();
-    addEmptyItem();
-    clearItemSearch();
+    activeItemIndex.value = -1;
+    touchedItemIndex.value = -1;
 
     showDeliveryInfo.value = false;
     currentStep.value = 0;
@@ -1674,97 +1881,16 @@ class PurchaseOrderFormController extends GetxController
     );
   }
 
-  /// La próxima selección de producto (la del código leído) deja el foco
-  /// en la cantidad del item, nuevo o el que ya estaba en la orden.
-  void focusQuantityOnNextSelect() => _focusQuantityOnNextSelect = true;
-
   void quantityFocusHandled() => quantityFocusIndex.value = -1;
-
-  void selectProductForItem(int index, Product product) {
-    final focusQuantity = _focusQuantityOnNextSelect;
-    _focusQuantityOnNextSelect = false;
-    _selectProductForItem(index, product);
-    if (focusQuantity && activeItemIndex.value >= 0) {
-      quantityFocusIndex.value = activeItemIndex.value;
-    }
-  }
-
-  void _selectProductForItem(int index, Product product) {
-    if (index < 0 || index >= items.length) return;
-
-    // Normalizamos los 4 criterios de dedup (id, nombre, sku, barcode) para
-    // comparar ignorando espacios y mayúsculas. Un match en cualquiera implica
-    // que el producto ya está en la lista.
-    final normName = product.name.trim().toLowerCase();
-    final normSku = product.sku.trim().toLowerCase();
-    final normBarcode = (product.barcode ?? '').trim().toLowerCase();
-
-    int existingIndex = -1;
-    String matchReason = '';
-    for (var i = 0; i < items.length; i++) {
-      if (i == index) continue;
-      final it = items[i];
-      if (it.productId.isEmpty) continue;
-
-      if (it.productId == product.id) {
-        existingIndex = i;
-        matchReason = 'el mismo producto';
-        break;
-      }
-      if (normName.isNotEmpty &&
-          it.productName.trim().toLowerCase() == normName) {
-        existingIndex = i;
-        matchReason = 'el mismo nombre';
-        break;
-      }
-      if (normSku.isNotEmpty &&
-          it.productSku.trim().toLowerCase() == normSku) {
-        existingIndex = i;
-        matchReason = 'el mismo código (SKU)';
-        break;
-      }
-      if (normBarcode.isNotEmpty &&
-          it.productBarcode.trim().toLowerCase() == normBarcode) {
-        existingIndex = i;
-        matchReason = 'el mismo código de barras';
-        break;
-      }
-    }
-
-    if (existingIndex >= 0) {
-      // Remover el slot vacío/activo y saltar al item duplicado para editarlo
-      items.removeAt(index);
-      final adjustedIndex =
-          existingIndex > index ? existingIndex - 1 : existingIndex;
-      activeItemIndex.value = adjustedIndex;
-      calculateTotals();
-      _validateForm();
-      _elegantSnack(
-        'Producto duplicado',
-        '${product.name} ya está en la lista ($matchReason). Te llevamos al item existente para que lo edites.',
-        type: 'warning',
-      );
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _scrollToItem(adjustedIndex);
-      });
-      return;
-    }
-
-    final currentItem = items[index];
-    items[index] = currentItem.copyWith(
-      productId: product.id,
-      productName: product.name,
-      productSku: product.sku,
-      productBarcode: product.barcode ?? '',
-      unitPrice: 0.0,
-    );
-    calculateTotals();
-    _validateForm();
-  }
 }
 
 // Helper class for form items
 class PurchaseOrderItemForm {
+  static int _nextLocalKey = 1;
+
+  /// Id local estable del renglón (no se guarda): sirve de clave del widget,
+  /// así insertar arriba no recrea los demás renglones.
+  final int localKey;
   final String? id; // ID para items existentes
   final String productId;
   final String productName;
@@ -1792,7 +1918,8 @@ class PurchaseOrderItemForm {
     this.taxPercentage = 0.0,
     this.notes = '',
     this.foreignUnitPrice,
-  });
+    int? localKey,
+  }) : localKey = localKey ?? _nextLocalKey++;
 
   bool get isValid => productId.isNotEmpty && quantity > 0 && unitPrice > 0;
 
@@ -1824,6 +1951,7 @@ class PurchaseOrderItemForm {
       foreignUnitPrice: clearForeignUnitPrice
           ? null
           : (foreignUnitPrice ?? this.foreignUnitPrice),
+      localKey: localKey,
     );
   }
 
