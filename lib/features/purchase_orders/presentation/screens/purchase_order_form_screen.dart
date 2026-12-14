@@ -943,8 +943,12 @@ class PurchaseOrderFormScreen extends GetView<PurchaseOrderFormController> {
                 ],
               ],
             ),
-            const SizedBox(height: 8),
-            _buildItemSearchBar(),
+            // Buscar entre los agregados solo hace falta con una orden
+            // larga (o si ya se está buscando).
+            if (controller.showItemSearch) ...[
+              const SizedBox(height: 8),
+              _buildItemSearchBar(),
+            ],
             if (hasDuplicates) ...[
               const SizedBox(height: 8),
               _buildDuplicatesBanner(),

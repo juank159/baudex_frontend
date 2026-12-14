@@ -562,6 +562,14 @@ class PurchaseOrderFormController extends GetxController
     );
   }
 
+  /// Productos agregados desde los que se muestra "Buscar productos
+  /// agregados" (con menos, la lista se ve completa de un vistazo).
+  static const int itemSearchMinProducts = 6;
+
+  bool get showItemSearch =>
+      itemSearchQuery.value.isNotEmpty ||
+      items.where((i) => i.productId.isNotEmpty).length >= itemSearchMinProducts;
+
   void clearItemSearch() {
     itemSearchQuery.value = '';
     itemSearchController.clear();

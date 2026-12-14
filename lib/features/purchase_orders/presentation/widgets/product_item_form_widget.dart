@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import '../../../../app/config/themes/app_colors.dart';
 import '../../../../app/config/themes/app_dimensions.dart';
 import '../../../../app/core/utils/formatters.dart';
+import '../../../../app/core/theme/elegant_light_theme.dart';
 import '../controllers/purchase_order_form_controller.dart';
 import 'product_selector_widget.dart';
 
@@ -305,7 +306,18 @@ class _ProductItemFormWidgetState extends State<ProductItemFormWidget>
                 ),
               ),
               if (widget.onRemove != null)
-                _actionIcon(Icons.close, AppColors.error, widget.onRemove!),
+                // Quitar el renglón vacío: discreto, en el encabezado.
+                IconButton(
+                  key: const ValueKey('po_remove_empty_item'),
+                  onPressed: widget.onRemove,
+                  icon: const Icon(Icons.close_rounded,
+                      size: 18, color: ElegantLightTheme.textTertiary),
+                  padding: const EdgeInsets.all(2),
+                  constraints:
+                      const BoxConstraints(minWidth: 28, minHeight: 28),
+                  splashRadius: 16,
+                  tooltip: 'Quitar este renglón',
+                ),
             ],
           ),
           const SizedBox(height: 8),

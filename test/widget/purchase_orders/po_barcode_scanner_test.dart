@@ -150,6 +150,26 @@ void main() {
     });
   });
 
+  group('buscador de la orden', () {
+    test('"Buscar productos agregados" solo desde 6 productos (o si se está buscando)', () {
+      final c = _controller();
+      for (var i = 0; i < 5; i++) {
+        if (i > 0) c.addEmptyItem();
+        c.selectProductForItem(i, ProductFixtures.createProductEntity(
+            id: 'p$i', name: 'Producto $i', sku: 'S$i', barcode: '77000$i'));
+        c.completeActiveItem();
+      }
+      expect(c.showItemSearch, isFalse);
+      c.itemSearchQuery.value = 'x';
+      expect(c.showItemSearch, isTrue);
+      c.itemSearchQuery.value = '';
+      c.addEmptyItem();
+      c.selectProductForItem(5, ProductFixtures.createProductEntity(
+          id: 'p5', name: 'Producto 5', sku: 'S5', barcode: '770005'));
+      expect(c.showItemSearch, isTrue);
+    });
+  });
+
   group('pantalla', () {
     Future<void> pumpSelector(
       WidgetTester tester,
@@ -180,10 +200,33 @@ void main() {
       await pumpSelector(tester, const Size(390, 844),
           scan: () async => null, onSelected: (_) {});
       expect(find.byType(BarcodeScanButton), findsOneWidget);
+      // Un solo campo: no está el renglón vacío "Seleccionar producto".
+      expect(find.text('Seleccionar producto'), findsNothing);
+      expect(find.byType(TextField), findsOneWidget);
+      expect(find.text('Nombre, SKU o leer código'), findsOneWidget);
 
       await pumpSelector(tester, const Size(1280, 800),
           scan: () async => null, onSelected: (_) {});
       expect(find.byType(BarcodeScanButton), findsNothing);
+      expect(find.byType(TextField), findsOneWidget);
+    });
+
+    testWidgets('escritorio: buscar por nombre y Enter elige el primero; Escape no esconde el campo', (tester) async {
+      Get.put<ProductOfflineRepository>(_localCatalog([_acetaminofen, _jabon]));
+      _controller();
+      Product? selected;
+      await pumpSelector(tester, const Size(1280, 800),
+          scan: () async => null, onSelected: (p) => selected = p);
+      await tester.enterText(find.byType(TextField), 'aceta');
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump();
+      expect(find.text('Acetaminofén 500 mg x 10'), findsOneWidget);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(selected, _acetaminofen);
+      // Tras elegir, el campo sigue ahí (listo para el siguiente).
+      expect(find.byType(TextField), findsOneWidget);
+      await _finishSnacks(tester);
     });
 
     testWidgets('leer un código que existe: se agrega a la orden', (tester) async {

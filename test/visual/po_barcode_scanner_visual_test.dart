@@ -3,6 +3,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:baudex_desktop/app/config/themes/app_theme.dart';
 import 'package:baudex_desktop/app/core/errors/failures.dart';
 import 'package:baudex_desktop/app/core/services/tenant_datetime_service.dart';
 import 'package:baudex_desktop/app/data/local/sync_service.dart';
@@ -38,6 +39,25 @@ class _GetById extends Mock implements GetPurchaseOrderByIdUseCase {}
 class _Suppliers extends Mock implements SearchSuppliersUseCase {}
 class _Search extends Mock implements SearchProductsUseCase {}
 class _Repo extends Mock implements ProductOfflineRepository {}
+
+/// El tema real de la app. Solo se fija la fuente cargada en la prueba en
+/// la barra y los botones (sin familia, en la prueba saldrían cuadros).
+ThemeData _appTheme() {
+  final t = AppTheme.lightTheme;
+  ButtonStyle? roboto(ButtonStyle? s) => s?.copyWith(
+        textStyle: WidgetStatePropertyAll(
+            (s.textStyle?.resolve({}) ?? const TextStyle()).copyWith(fontFamily: 'Roboto')),
+      );
+  return t.copyWith(
+    appBarTheme: t.appBarTheme.copyWith(
+      titleTextStyle: (t.appBarTheme.titleTextStyle ?? const TextStyle())
+          .copyWith(fontFamily: 'Roboto'),
+    ),
+    elevatedButtonTheme: ElevatedButtonThemeData(style: roboto(t.elevatedButtonTheme.style)),
+    outlinedButtonTheme: OutlinedButtonThemeData(style: roboto(t.outlinedButtonTheme.style)),
+    textButtonTheme: TextButtonThemeData(style: roboto(t.textButtonTheme.style)),
+  );
+}
 
 void main() {
   if (_out == null) {
@@ -120,7 +140,7 @@ void main() {
       key: boundaryKey,
       child: GetMaterialApp(
         debugShowCheckedModeBanner: false,
-        theme: ThemeData(fontFamily: 'Roboto', useMaterial3: true),
+        theme: _appTheme(), // el tema real de la app
         home: const PurchaseOrderFormScreen(),
       ),
     ));
@@ -148,6 +168,17 @@ void main() {
     c.selectProductForItem(0, product);
     await settle(t, 6);
     await shot(t, 'oc-lector-2-producto-leido-celular');
+    for (var i = 0; i < 30; i++) {
+      await t.pump(const Duration(milliseconds: 200));
+    }
+
+    // Producto ya elegido y completado; el siguiente renglón listo para leer.
+    c.updateItemPrice(0, 4200);
+    c.updateItemQuantity(0, 12);
+    c.completeActiveItem();
+    c.addEmptyItem();
+    await settle(t, 6);
+    await shot(t, 'oc-lector-5-producto-elegido-celular');
     for (var i = 0; i < 30; i++) {
       await t.pump(const Duration(milliseconds: 200));
     }

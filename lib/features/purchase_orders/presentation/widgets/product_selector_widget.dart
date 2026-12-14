@@ -129,12 +129,14 @@ class ProductSelectorWidgetState extends State<ProductSelectorWidget> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Display del producto actual
-        _buildSimpleProductDisplay(context, widget.selectedProduct),
+        // Display del producto actual (en un item sin producto no se
+        // muestra: queda solo el campo de búsqueda).
+        if (!_searchOnly)
+          _buildSimpleProductDisplay(context, widget.selectedProduct),
 
         // Campo de búsqueda
         if (_showSearchField) ...[
-          const SizedBox(height: 4),
+          if (!_searchOnly) const SizedBox(height: 4),
           _buildSearchField(context),
         ],
 
@@ -297,16 +299,13 @@ class ProductSelectorWidgetState extends State<ProductSelectorWidget> {
   Widget _buildSearchField(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.grey.shade300),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 4,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        gradient: ElegantLightTheme.cardGradient,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: ElegantLightTheme.primaryBlue.withOpacity(0.35),
+          width: 1.5,
+        ),
+        boxShadow: ElegantLightTheme.elevatedShadow,
       ),
       child: KeyboardListener(
         focusNode: FocusNode(),
@@ -314,13 +313,23 @@ class ProductSelectorWidgetState extends State<ProductSelectorWidget> {
         child: TextField(
           controller: _searchController,
           focusNode: _focusNode,
-          style: const TextStyle(fontSize: 16),
+          style: const TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w500,
+            color: ElegantLightTheme.textPrimary,
+          ),
           decoration: InputDecoration(
-            // En celular no hay flechas ni Enter: se busca o se lee el código.
+            // Un solo campo: nombre, SKU o el código (cámara en celular,
+            // lector USB en escritorio). ↑↓ y Enter siguen funcionando.
+            // En celular, corto para que quepa junto al botón del lector.
             hintText: canScanWithCamera(context)
-                ? 'Buscar o leer código...'
-                : 'Buscar producto... (↑↓ para navegar, Enter para seleccionar)',
-            hintStyle: TextStyle(color: Colors.grey.shade500, fontSize: 14),
+                ? 'Nombre, SKU o leer código'
+                : 'Buscar por nombre, SKU o leer código',
+            hintStyle: const TextStyle(
+              color: ElegantLightTheme.textTertiary,
+              fontSize: 13,
+            ),
+            hintMaxLines: 1,
             prefixIcon:
                 _isSearching
                     ? Container(
@@ -328,14 +337,18 @@ class ProductSelectorWidgetState extends State<ProductSelectorWidget> {
                       child: const SizedBox(
                         width: 20,
                         height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: ElegantLightTheme.primaryBlue,
+                        ),
                       ),
                     )
-                    : Icon(Icons.search, color: Colors.grey.shade500),
+                    : const Icon(Icons.search,
+                        color: ElegantLightTheme.primaryBlue),
             suffixIcon: _buildSuffix(context),
             border: InputBorder.none,
             contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
+              horizontal: 4,
               vertical: 12,
             ),
           ),
@@ -586,10 +599,13 @@ class ProductSelectorWidgetState extends State<ProductSelectorWidget> {
     });
   }
 
+  /// Item todavía sin producto: un solo campo de búsqueda, siempre abierto.
+  bool get _searchOnly => widget.autoActivate && widget.selectedProduct == null;
+
   void _closeSearch() {
     _debounceTimer?.cancel();
     setState(() {
-      _showSearchField = false;
+      _showSearchField = _searchOnly;
       _searchController.clear();
       _searchResults.clear();
       _isSearching = false;
