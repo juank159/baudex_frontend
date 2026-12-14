@@ -11,6 +11,8 @@ import '../../../../app/core/theme/elegant_light_theme.dart';
 import '../../../../app/shared/widgets/custom_text_field.dart';
 import '../../../breb/presentation/widgets/breb_ui.dart';
 import '../../../diagnostics/presentation/widgets/speed_test_dialog.dart';
+import '../../../../app/core/navigation/ensure_registered.dart';
+import '../bindings/auth_binding_stub.dart';
 import '../controllers/auth_controller.dart';
 import '../widgets/auth_header_widget.dart';
 import '../widgets/email_autocomplete_field.dart';
@@ -21,6 +23,16 @@ int debugLoginBackgroundPaints = 0;
 
 class LoginScreen extends GetView<AuthController> {
   const LoginScreen({super.key});
+
+  /// Cómo se registra el controlador si falta. Reemplazable en pruebas.
+  static void Function() registerController =
+      () => AuthBindingStub().dependencies();
+
+  /// Si el arranque no alcanzó a registrar la sesión, se registra aquí en
+  /// vez de lanzar (antes la pantalla quedaba en gris).
+  @override
+  AuthController get controller =>
+      ensureRegistered<AuthController>(registerController);
 
   @override
   Widget build(BuildContext context) {

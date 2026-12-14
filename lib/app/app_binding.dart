@@ -6,6 +6,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 
 import 'data/local/isar_database.dart';
 import 'data/local/repositories_registry.dart';
+import 'core/errors/app_error_log.dart';
 import 'controllers/simple_auth_controller.dart';
 import 'core/storage/secure_storage_service.dart';
 import 'core/network/dio_client.dart';
@@ -80,80 +81,125 @@ import '../features/subscriptions/presentation/bindings/subscription_binding.dar
 import 'shared/services/subscription_offline_policy.dart';
 import 'shared/services/subscription_alert_service.dart';
 
+/// Corre cada paso de registro por separado: si uno falla, se anota con
+/// [onError] y se siguen los demás (antes una falla dejaba sin registrar
+/// todo lo que venía después y la app quedaba en gris). Devuelve los
+/// nombres de los pasos que fallaron.
+List<String> runRegistrationSteps(
+  List<(String, void Function())> steps, {
+  required void Function(String step, Object error, StackTrace stack) onError,
+}) {
+  final failed = <String>[];
+  for (final (name, body) in steps) {
+    try {
+      body();
+    } catch (e, st) {
+      failed.add(name);
+      try {
+        onError(name, e, st);
+      } catch (_) {}
+    }
+  }
+  return failed;
+}
+
 class InitialBinding implements Bindings {
   static bool _initialized = false;
+  static bool _running = false;
+
+  /// Pasos que fallaron en el último registro (para pruebas y Diagnóstico).
+  static List<String> lastFailedSteps = const [];
 
   @override
   void dependencies() {
-    if (_initialized) {
+    // Se marca como hecho solo al terminar: antes se marcaba al empezar y
+    // una falla a la mitad dejaba el resto sin registrar para siempre.
+    if (_initialized || _running) {
       return;
     }
-    _initialized = true;
+    _running = true;
+    try {
+      lastFailedSteps = runRegistrationSteps(
+        [
+          // ==================== CORE DEPENDENCIES ====================
+          ('núcleo', _registerCoreDependencies),
 
-    // ==================== CORE DEPENDENCIES ====================
-    _registerCoreDependencies();
+          // ==================== TENANT DATETIME SERVICE ====================
+          ('hora del negocio', () {
+            Get.put(TenantDateTimeService(), permanent: true);
+          }),
 
-    // ==================== TENANT DATETIME SERVICE ====================
-    Get.put(TenantDateTimeService(), permanent: true);
+          // ==================== PERMISSIONS SERVICE (granular per-module) ====================
+          // Permanente para cachear permisos del usuario actual y sobrevivir a
+          // navegación. Se inicializa después del DioClient (registrado más abajo
+          // en _registerOfflineInfrastructure), así que usamos lazyPut con fenix
+          // para que se construya bajo demanda cuando el AuthController lo invoque.
+          (
+            'permisos',
+            () => Get.lazyPut<PermissionsService>(
+                  () => PermissionsService(Get.find<DioClient>()),
+                  fenix: true,
+                )
+          ),
 
-    // ==================== PERMISSIONS SERVICE (granular per-module) ====================
-    // Permanente para cachear permisos del usuario actual y sobrevivir a
-    // navegación. Se inicializa después del DioClient (registrado más abajo
-    // en _registerOfflineInfrastructure), así que usamos lazyPut con fenix
-    // para que se construya bajo demanda cuando el AuthController lo invoque.
-    Get.lazyPut<PermissionsService>(
-      () => PermissionsService(Get.find<DioClient>()),
-      fenix: true,
-    );
+          // ==================== OFFLINE INFRASTRUCTURE ====================
+          ('base local', _registerOfflineInfrastructure),
 
-    // ==================== OFFLINE INFRASTRUCTURE ====================
-    _registerOfflineInfrastructure();
+          // ==================== OFFLINE REPOSITORIES ====================
+          ('repositorios', _registerOfflineRepositories),
 
-    // ==================== OFFLINE REPOSITORIES ====================
-    _registerOfflineRepositories();
+          // ==================== AUTH CONTROLLER ====================
+          ('sesión', _registerAuthController),
 
-    // ==================== AUTH CONTROLLER ====================
-    _registerAuthController();
+          // ==================== SETTINGS CONTROLLER ====================
+          ('configuración', _registerSettingsController),
 
-    // ==================== SETTINGS CONTROLLER ====================
-    _registerSettingsController();
+          // ==================== SYNC SERVICE ====================
+          ('sincronización', _registerSyncService),
 
-    // ==================== SYNC SERVICE ====================
-    _registerSyncService();
+          // ==================== CONFLICT RESOLVER SERVICE ====================
+          ('conflictos', _registerConflictResolver),
 
-    // ==================== CONFLICT RESOLVER SERVICE ====================
-    _registerConflictResolver();
+          // ==================== IDEMPOTENCY SERVICE ====================
+          ('idempotencia', _registerIdempotencyService),
 
-    // ==================== IDEMPOTENCY SERVICE ====================
-    _registerIdempotencyService();
+          // ==================== CONFLICT RESOLUTION SERVICE ====================
+          ('resolución de conflictos', _registerConflictResolutionService),
 
-    // ==================== CONFLICT RESOLUTION SERVICE ====================
-    _registerConflictResolutionService();
+          // ==================== ATOMIC TRANSACTION HELPER ====================
+          ('transacciones', _registerAtomicTransactionHelper),
 
-    // ==================== ATOMIC TRANSACTION HELPER ====================
-    _registerAtomicTransactionHelper();
+          // ==================== AUDIO NOTIFICATION SERVICE ====================
+          ('audio', _registerAudioService),
 
-    // ==================== AUDIO NOTIFICATION SERVICE ====================
-    _registerAudioService();
+          // ==================== SUBSCRIPTION SERVICES ====================
+          ('suscripción', _registerSubscriptionServices),
 
-    // ==================== SUBSCRIPTION SERVICES ====================
-    _registerSubscriptionServices();
+          // ==================== USER PREFERENCES ====================
+          ('preferencias', _registerUserPreferences),
 
-    // ==================== USER PREFERENCES ====================
-    _registerUserPreferences();
+          // ==================== PRODUCT PRESENTATIONS (Fase 3) ====================
+          // Registrar core (datasources + repo + use cases) globalmente para que
+          // el dialog selector del POS funcione sin haber visitado antes la
+          // pantalla de "Gestionar presentaciones". Idempotente, lazy.
+          ('presentaciones', ProductPresentationBinding.registerCore),
 
-    // ==================== PRODUCT PRESENTATIONS (Fase 3) ====================
-    // Registrar core (datasources + repo + use cases) globalmente para que
-    // el dialog selector del POS funcione sin haber visitado antes la
-    // pantalla de "Gestionar presentaciones". Idempotente, lazy.
-    ProductPresentationBinding.registerCore();
-
-    // ==================== DIAGNÓSTICO / LOG DE EVENTOS DE SYNC ===========
-    // Servicio singleton para persistir eventos del sync en Isar. El
-    // sync_service lo invoca opcionalmente y la pantalla de diagnóstico
-    // lo lee. Tolerante a fallas: si Isar falla escribir, el sync sigue.
-    Get.lazyPut<SyncEventLogService>(() => SyncEventLogService(), fenix: true);
-
+          // ==================== DIAGNÓSTICO / LOG DE EVENTOS DE SYNC ===========
+          // Servicio singleton para persistir eventos del sync en Isar. El
+          // sync_service lo invoca opcionalmente y la pantalla de diagnóstico
+          // lo lee. Tolerante a fallas: si Isar falla escribir, el sync sigue.
+          (
+            'registro de sincronización',
+            () => Get.lazyPut<SyncEventLogService>(() => SyncEventLogService(), fenix: true)
+          ),
+        ],
+        onError: (step, e, st) =>
+            AppErrorLog.instance.record('registro: $step', e, st),
+      );
+      _initialized = true;
+    } finally {
+      _running = false;
+    }
   }
 
   void _registerCoreDependencies() {

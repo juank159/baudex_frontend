@@ -1,4 +1,5 @@
 // lib/features/diagnostics/presentation/controllers/sync_diagnostic_controller.dart
+import 'package:baudex_desktop/app/core/errors/app_error_log.dart';
 import 'package:baudex_desktop/app/core/theme/performance_mode.dart';
 import 'package:baudex_desktop/app/core/diagnostics/startup_trace.dart';
 import 'package:baudex_desktop/app/core/diagnostics/action_timings.dart';
@@ -498,6 +499,13 @@ class SyncDiagnosticController extends GetxController {
         'Tiempos de las acciones',
         (b) {
           b.write(ActionTimings.instance.report());
+          b.writeln();
+        },
+      ),
+      (
+        'Pantallas y arranque con fallas',
+        (b) {
+          b.write(AppErrorLog.instance.report());
           b.writeln();
         },
       ),

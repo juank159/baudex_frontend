@@ -26,6 +26,8 @@ import 'app/core/navigation/app_route_observer.dart';
 import 'app/core/navigation/route_stack_observer.dart';
 import 'app/core/network/bundled_roots.dart';
 import 'app/core/diagnostics/action_timings.dart';
+import 'app/core/errors/app_error_log.dart';
+import 'app/ui/components/errors/screen_error_view.dart';
 import 'app/core/diagnostics/startup_trace.dart';
 import 'app/core/diagnostics/startup_trace_binding.dart';
 import 'app/core/ops/ops_reporter.dart';
@@ -47,6 +49,10 @@ void main() async {
   // Antes de cualquier conexión: en un Windows recién instalado falta la raíz
   // de Let's Encrypt y, sin esto, la app no logra hablar con el servidor.
   BundledRoots.ensureTrusted();
+
+  // Un widget que falla al construirse ya no deja la zona en gris: dice
+  // qué pasó, permite copiar el reporte y volver al inicio (fuera de debug).
+  installScreenErrorWidget();
 
   // === HANDLER 1: Errores del framework Flutter (build, layout, paint) ===
   final originalOnError = FlutterError.onError;
@@ -155,6 +161,16 @@ void main() async {
     OpsHealthWatcher.start();
 
   } catch (e, stackTrace) {
+    // Antes se tragaba: si fallaba aquí (base local, configuración,
+    // registro de servicios) la app abría a medias y sin rastro. Queda en
+    // Diagnóstico y va a la central de errores (en cola si no hay red).
+    trace.mark('el arranque falló: ${shortError(e, max: 120)}');
+    if (!OpsReporter.enabled) {
+      try {
+        await _initOpsReporter();
+      } catch (_) {}
+    }
+    AppErrorLog.instance.record('arranque', e, stackTrace);
   }
 
   trace.mark('app montada');

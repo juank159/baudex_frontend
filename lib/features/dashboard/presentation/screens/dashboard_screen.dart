@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../controllers/dashboard_controller.dart';
+import '../bindings/dashboard_binding.dart';
+import '../../../../app/core/navigation/ensure_registered.dart';
 import '../widgets/dashboard_charts_section.dart';
 import '../widgets/profitability_section.dart';
 import '../widgets/recent_activity_card.dart';
@@ -28,6 +30,10 @@ import '../../../../app/presentation/widgets/sync_status_indicator.dart';
 import '../../../../app/data/local/full_sync_service.dart';
 
 class DashboardScreen extends StatefulWidget {
+  /// Cómo se registra el controlador si falta. Reemplazable en pruebas.
+  static void Function() registerController =
+      () => DashboardBinding().dependencies();
+
   const DashboardScreen({super.key});
 
   @override
@@ -42,7 +48,10 @@ class _DashboardScreenState extends State<DashboardScreen>
   late Animation<Offset> _slideAnimation;
   late Animation<double> _backgroundAnimation;
 
-  DashboardController get controller => Get.find<DashboardController>();
+  /// Si falta el controlador (el tablero se abrió sin su binding o un paso
+  /// del arranque falló) se registra aquí en vez de lanzar.
+  DashboardController get controller => ensureRegistered<DashboardController>(
+      DashboardScreen.registerController);
 
   @override
   void initState() {
