@@ -17,7 +17,7 @@ for %%f in (.env .env.production .env.development .env.staging) do (
   if not exist "%%f" (
     echo Creando %%f ...
     (
-      echo SERVER_IP=baudex.baudity.tech
+      echo SERVER_IP=baudex.baudity.com
       echo SERVER_PORT=443
       echo APP_ENV=production
       echo API_TIMEOUT=30000
