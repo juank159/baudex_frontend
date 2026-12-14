@@ -213,11 +213,9 @@ List<String> _sig(List<dynamic> items) => [
         '${i.id ?? 'nuevo'}|${i.productId}|${i.quantity}|${i.unitPrice}|${i.taxPercentage}|${i.discountPercentage}|${i.notes}'
     ];
 
-/// FALLA HOY (product_selector_widget.dart, `_enterBeforeResults`): un código
-/// que no existe se devuelve a la barra con el cursor al final y las lecturas
-/// siguientes del lector se pegan detrás ("9999999999999770000..."): ninguna
-/// entra hasta que alguien borre la barra. Poner en `false` al arreglarlo.
-const bool _falloRafagaInexistente = bool.fromEnvironment('QA_SIN_SKIP') ? false : true;
+/// Arreglado: el código inexistente queda seleccionado y la siguiente
+/// lectura lo reemplaza; las lecturas se procesan en cola.
+const bool _falloRafagaInexistente = false;
 
 void main() {
   setUpAll(() async {
@@ -389,13 +387,22 @@ void main() {
         final codes = [1, 2, 1, 3, -1, 4, 2, 5, 5, 6]
             .map((n) => n < 0 ? '9999999999999' : _p(n).barcode!)
             .toList();
+        var avisos = 0;
         for (final code in codes) {
           await _usbAppend(t, code, gapMs: gap);
+          if (find.text('Producto no encontrado').evaluate().isNotEmpty) avisos++;
         }
         await _drain(t, 15);
         final q = {for (final i in c.items) i.productId: i.quantity};
         expect(q, {'p-1': 2, 'p-2': 2, 'p-3': 1, 'p-4': 1, 'p-5': 2, 'p-6': 1},
             reason: 'barra al final: "${_barText(t).text}"');
+        expect(avisos, greaterThan(0), reason: 'aviso del código inexistente');
+        expect(_barText(t).text, isEmpty);
+        expect(t.widget<TextField>(_barField).focusNode!.hasFocus, isTrue,
+            reason: 'el aviso no le quita el foco a la barra');
+        // Que termine el aviso (Get.snackbar, ~3,3 s) antes de desmontar:
+        // si no, el Overlay se desmonta con su animación activa.
+        await _drain(t, 20);
       },
           skip: _falloRafagaInexistente);
     }

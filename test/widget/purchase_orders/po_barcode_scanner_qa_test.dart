@@ -72,6 +72,18 @@ _Repo _catalog(List<Product> products) {
   return repo;
 }
 
+/// Base local lenta: cada búsqueda exacta tarda [ms] (equipo cargado).
+_Repo _slowCatalog(List<Product> products, int ms) {
+  final repo = _catalog(products);
+  when(() => repo.getProductByBarcode(any())).thenAnswer((inv) async {
+    await Future<void>.delayed(Duration(milliseconds: ms));
+    final code = inv.positionalArguments.first as String;
+    final p = products.where((p) => p.barcode == code).firstOrNull;
+    return p == null ? const Left(CacheFailure('no')) : Right(p);
+  });
+  return repo;
+}
+
 PurchaseOrderFormController _controller() => Get.put(PurchaseOrderFormController(
       createPurchaseOrderUseCase: _Create(),
       updatePurchaseOrderUseCase: _Update(),
@@ -261,6 +273,59 @@ void main() {
       await tester.pump(const Duration(milliseconds: 700));
       expect(c.items.map((i) => '${i.productId}x${i.quantity}'), ['p-propiox1', 'p-arrozx2']);
       expect(tester.widget<TextField>(find.byType(TextField).first).focusNode!.hasFocus, isTrue);
+      await _drain(tester);
+    });
+
+    testWidgets('búsqueda lenta: lecturas que llegan mientras tanto entran todas, en orden, sin borrar la barra a medias', (tester) async {
+      Get.put<ProductOfflineRepository>(_slowCatalog([_arroz, _propio], 300));
+      final c = _controller();
+      await _pump(tester, const Size(1366, 768), c, scan: () async => fail('no hay cámara'));
+      final bar = find.byType(TextField).first;
+      final reads = ['7702511000017', '9999999999999', '00057', '7702511000017'];
+      for (final code in reads) {
+        // Tecla a tecla, como el lector: si la barra se limpiara a mitad de
+        // una lectura, quedaría un código cortado.
+        for (var i = 1; i <= code.length; i++) {
+          await tester.enterText(bar, code.substring(0, i));
+          await tester.pump(const Duration(milliseconds: 2));
+        }
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      // Cada lectura tarda ~0,6-0,9 s (variantes del código en la base lenta).
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      expect(c.items.map((i) => '${i.productId}x${i.quantity}'), ['p-propiox1', 'p-arrozx2']);
+      expect(tester.widget<TextField>(bar).controller!.text, isEmpty,
+          reason: 'el inexistente no se devuelve a la barra si ya venía otra lectura');
+      await _drain(tester);
+    });
+
+    testWidgets('código inexistente solo: aviso, queda seleccionado y la siguiente lectura lo reemplaza', (tester) async {
+      Get.put<ProductOfflineRepository>(_catalog([_arroz]));
+      final c = _controller();
+      await _pump(tester, const Size(1366, 768), c, scan: () async => fail('no hay cámara'));
+      final bar = find.byType(TextField).first;
+      await tester.enterText(bar, '9999999999999');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Producto no encontrado'), findsOneWidget);
+      final field = tester.widget<TextField>(bar);
+      expect(field.controller!.text, '9999999999999');
+      expect(field.controller!.selection, const TextSelection(baseOffset: 0, extentOffset: 13));
+      expect(field.focusNode!.hasFocus, isTrue);
+      // Tecla a tecla: la primera reemplaza la selección.
+      const code = '7702511000017';
+      await tester.enterText(bar, code.substring(0, 1));
+      for (var i = 2; i <= code.length; i++) {
+        await tester.enterText(bar, code.substring(0, i));
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(c.items.single.productId, 'p-arroz');
       await _drain(tester);
     });
 

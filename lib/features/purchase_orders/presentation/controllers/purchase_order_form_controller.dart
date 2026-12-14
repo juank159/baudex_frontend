@@ -28,8 +28,9 @@ import '../../../settings/presentation/controllers/organization_controller.dart'
 import '../../../settings/domain/entities/organization.dart';
 import '../../../../app/core/theme/elegant_light_theme.dart';
 
-class PurchaseOrderFormController extends GetxController
-    with GetSingleTickerProviderStateMixin {
+// Sin GetSingleTickerProviderStateMixin: no crea animaciones propias (el
+// ticker sin usar podía quedar vivo al volver a la lista).
+class PurchaseOrderFormController extends GetxController {
   final CreatePurchaseOrderUseCase createPurchaseOrderUseCase;
   final UpdatePurchaseOrderUseCase updatePurchaseOrderUseCase;
   final GetPurchaseOrderByIdUseCase getPurchaseOrderByIdUseCase;

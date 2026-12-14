@@ -714,6 +714,11 @@ class ProductSelectorWidgetState extends State<ProductSelectorWidget> {
 
   void _handleEnterKey() {
     final text = _searchController.text.trim();
+    // Hay lecturas en cola: esta va detrás, para respetar el orden.
+    if (widget.asBar && _processingReads) {
+      if (text.isNotEmpty) _enterBeforeResults(text);
+      return;
+    }
     final resultsAreFor = _searchResults.isNotEmpty &&
         !_isSearching &&
         _lastSearchTerm == text;
@@ -731,28 +736,83 @@ class ProductSelectorWidgetState extends State<ProductSelectorWidget> {
     if (widget.asBar && text.isNotEmpty) _enterBeforeResults(text);
   }
 
-  /// Enter con un texto cuya búsqueda aún no terminó (lector USB): busca el
-  /// código exacto en el equipo. El campo se limpia de una vez para que la
-  /// siguiente lectura de la ráfaga no se mezcle con esta. Si no es un
-  /// código, vuelve el texto y se muestran los resultados de la búsqueda.
-  Future<void> _enterBeforeResults(String text) async {
+  /// Lecturas del lector USB (código + Enter) que esperan su búsqueda, en
+  /// el orden en que llegaron.
+  final List<String> _pendingReads = [];
+  bool _processingReads = false;
+
+  /// Código no encontrado que quedó en la barra, seleccionado, para que la
+  /// siguiente lectura lo reemplace.
+  String? _staleCode;
+
+  /// ¿Parece un código (de barras o SKU) y no un nombre? Sin espacios y con
+  /// algún dígito.
+  static bool _looksLikeCode(String text) =>
+      !text.contains(RegExp(r'\s')) && text.contains(RegExp(r'\d'));
+
+  /// Enter con un texto cuya búsqueda aún no terminó (lector USB). El campo
+  /// se limpia de una vez para que la siguiente lectura no se mezcle con
+  /// esta, y las lecturas se procesan en cola, en orden: si la búsqueda en
+  /// el equipo tarda y llega otra lectura, no se pierde ninguna ni se borra
+  /// la barra mientras se escribe la siguiente.
+  void _enterBeforeResults(String text) {
+    _debounceTimer?.cancel();
+    _staleCode = null;
+    _searchController.clear();
+    _pendingReads.add(text);
+    if (!_processingReads) _processReads();
+  }
+
+  Future<void> _processReads() async {
     final controller = _purchaseOrderController;
     if (controller == null) return;
-    _debounceTimer?.cancel();
-    _searchController.clear();
-    final product = await controller.findProductByScannedCode(text);
-    if (!mounted) return;
-    if (product != null) {
-      _selectProduct(product, fromScan: true);
+    _processingReads = true;
+    try {
+      while (_pendingReads.isNotEmpty && mounted) {
+        final text = _pendingReads.removeAt(0);
+        final product = await controller.findProductByScannedCode(text);
+        if (!mounted) return;
+        if (product != null) {
+          // Sin tocar el texto: puede estar llegando la siguiente lectura.
+          final isNew = widget.onAddProduct?.call(product, true) ??
+              (widget.onProductSelected(product) != false);
+          if (isNew || _focusNode.hasFocus == false) _focusNode.requestFocus();
+          continue;
+        }
+        _notFound(controller, text);
+      }
+    } finally {
+      _processingReads = false;
+    }
+  }
+
+  /// La lectura no es de ningún producto. Si es un código: aviso con el
+  /// código (sin quitarle el foco a la barra) y, si la barra sigue vacía,
+  /// el código queda seleccionado para que la siguiente lectura lo
+  /// reemplace (como en la factura). Si es un nombre: vuelve el texto y se
+  /// muestran los resultados.
+  void _notFound(PurchaseOrderFormController controller, String text) {
+    final barFree = _searchController.text.isEmpty && _pendingReads.isEmpty;
+    if (_looksLikeCode(text)) {
+      controller.notifyScannedCodeNotFound(text);
+      if (barFree) {
+        _searchController.value = TextEditingValue(
+          text: text,
+          selection: TextSelection(baseOffset: 0, extentOffset: text.length),
+        );
+        _debounceTimer?.cancel();
+        _staleCode = text;
+      }
+      if (!_focusNode.hasFocus) _focusNode.requestFocus();
       return;
     }
-    if (_searchController.text.isEmpty) {
+    if (barFree) {
       _searchController.value = TextEditingValue(
         text: text,
         selection: TextSelection.collapsed(offset: text.length),
       );
       _debounceTimer?.cancel();
-      await _performSearch(text);
+      _performSearch(text);
     }
   }
 
@@ -793,6 +853,24 @@ class ProductSelectorWidgetState extends State<ProductSelectorWidget> {
   void _onSearchChanged() {
     if (!mounted) {
       return;
+    }
+
+    // Código no encontrado que estaba seleccionado: lo que llegue lo
+    // reemplaza. Si el primer cambio llega como "código viejo + nuevo" (un
+    // lector que pega todo de una vez sin respetar la selección), se deja
+    // solo lo nuevo. Al escribir tecla a tecla, la selección ya se reemplazó.
+    final stale = _staleCode;
+    if (stale != null && _searchController.text != stale) {
+      _staleCode = null;
+      final now = _searchController.text;
+      if (now.length > stale.length && now.startsWith(stale)) {
+        final rest = now.substring(stale.length);
+        _searchController.value = TextEditingValue(
+          text: rest,
+          selection: TextSelection.collapsed(offset: rest.length),
+        );
+        return; // el cambio de arriba vuelve a llamar a este método
+      }
     }
 
     final query = _searchController.text.trim();
