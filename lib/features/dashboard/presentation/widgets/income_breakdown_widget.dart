@@ -7,10 +7,7 @@ import '../../domain/entities/dashboard_stats.dart';
 class IncomeBreakdownWidget extends StatelessWidget {
   final DashboardStats stats;
 
-  const IncomeBreakdownWidget({
-    super.key,
-    required this.stats,
-  });
+  const IncomeBreakdownWidget({super.key, required this.stats});
 
   @override
   Widget build(BuildContext context) {
@@ -191,49 +188,82 @@ class IncomeBreakdownWidget extends StatelessWidget {
               // Total facturado (accrual)
               Row(
                 children: [
-                  const Icon(Icons.receipt_long_rounded, color: ElegantLightTheme.primaryBlue, size: 16),
+                  const Icon(
+                    Icons.receipt_long_rounded,
+                    color: ElegantLightTheme.primaryBlue,
+                    size: 16,
+                  ),
                   const SizedBox(width: 6),
-                  const Text(
-                    'Total facturado',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: ElegantLightTheme.textPrimary,
+                  Flexible(
+                    child: Text(
+                      'Total facturado',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: ElegantLightTheme.textPrimary,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  const Spacer(),
-                  Text(
-                    AppFormatters.formatCurrency(breakdown.total),
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: ElegantLightTheme.textPrimary,
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          AppFormatters.formatCurrency(breakdown.total),
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: ElegantLightTheme.textPrimary,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ],
               ),
               // Total cobrado (cash) — solo si difiere
-              if (stats.totalCollected > 0 && (breakdown.total - stats.totalCollected).abs() > 1) ...[
+              if (stats.totalCollected > 0 &&
+                  (breakdown.total - stats.totalCollected).abs() > 1) ...[
                 const SizedBox(height: 4),
                 Row(
                   children: [
-                    const Icon(Icons.payments_rounded, color: Color(0xFF10B981), size: 16),
+                    const Icon(
+                      Icons.payments_rounded,
+                      color: Color(0xFF10B981),
+                      size: 16,
+                    ),
                     const SizedBox(width: 6),
-                    const Text(
-                      'Dinero cobrado',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF10B981),
+                    Flexible(
+                      child: Text(
+                        'Dinero cobrado',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF10B981),
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    const Spacer(),
-                    Text(
-                      AppFormatters.formatCurrency(stats.totalCollected),
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF10B981),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            AppFormatters.formatCurrency(stats.totalCollected),
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF10B981),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ],
@@ -244,70 +274,109 @@ class IncomeBreakdownWidget extends StatelessWidget {
                 const SizedBox(height: 6),
                 Row(
                   children: [
-                    Icon(Icons.assignment_return_outlined,
-                        color: Colors.red.shade700, size: 16),
+                    Icon(
+                      Icons.assignment_return_outlined,
+                      color: Colors.red.shade700,
+                      size: 16,
+                    ),
                     const SizedBox(width: 6),
-                    Text(
-                      'Devoluciones (${stats.creditNotesCount} NC)',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.red.shade700,
+                    Flexible(
+                      child: Text(
+                        'Devoluciones (${stats.creditNotesCount} NC)',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.red.shade700,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    const Spacer(),
-                    Text(
-                      '−${AppFormatters.formatCurrency(stats.creditNotesTotal)}',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.red.shade700,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            '−${AppFormatters.formatCurrency(stats.creditNotesTotal)}',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.red.shade700,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 6),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 6,
+                  ),
                   decoration: BoxDecoration(
-                    color: stats.effectiveNetRevenue > 0
-                        ? Colors.green.shade50
-                        : Colors.orange.shade50,
+                    color:
+                        stats.effectiveNetRevenue > 0
+                            ? Colors.green.shade50
+                            : Colors.orange.shade50,
                     borderRadius: BorderRadius.circular(6),
                     border: Border.all(
-                      color: stats.effectiveNetRevenue > 0
-                          ? Colors.green.shade300
-                          : Colors.orange.shade300,
+                      color:
+                          stats.effectiveNetRevenue > 0
+                              ? Colors.green.shade300
+                              : Colors.orange.shade300,
                     ),
                   ),
                   child: Row(
                     children: [
-                      Icon(Icons.savings_rounded,
-                          color: stats.effectiveNetRevenue > 0
-                              ? Colors.green.shade700
-                              : Colors.orange.shade700,
-                          size: 18),
+                      Icon(
+                        Icons.savings_rounded,
+                        color:
+                            stats.effectiveNetRevenue > 0
+                                ? Colors.green.shade700
+                                : Colors.orange.shade700,
+                        size: 18,
+                      ),
                       const SizedBox(width: 6),
-                      Text(
-                        'INGRESO REAL',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: stats.effectiveNetRevenue > 0
-                              ? Colors.green.shade800
-                              : Colors.orange.shade800,
-                          letterSpacing: 0.5,
+                      Flexible(
+                        child: Text(
+                          'INGRESO REAL',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color:
+                                stats.effectiveNetRevenue > 0
+                                    ? Colors.green.shade800
+                                    : Colors.orange.shade800,
+                            letterSpacing: 0.5,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      const Spacer(),
-                      Text(
-                        AppFormatters.formatCurrency(stats.effectiveNetRevenue),
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: stats.effectiveNetRevenue > 0
-                              ? Colors.green.shade800
-                              : Colors.orange.shade800,
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              AppFormatters.formatCurrency(
+                                stats.effectiveNetRevenue,
+                              ),
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                                color:
+                                    stats.effectiveNetRevenue > 0
+                                        ? Colors.green.shade800
+                                        : Colors.orange.shade800,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -334,10 +403,7 @@ class IncomeBreakdownWidget extends StatelessWidget {
       decoration: BoxDecoration(
         color: color.withOpacity(0.08),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: color.withOpacity(0.25),
-          width: 1,
-        ),
+        border: Border.all(color: color.withOpacity(0.25), width: 1),
       ),
       child: Row(
         children: [
@@ -377,7 +443,10 @@ class IncomeBreakdownWidget extends StatelessWidget {
                           color: Colors.white,
                           fontSize: 11,
                         ),
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.black87,
                           borderRadius: BorderRadius.circular(8),
@@ -404,7 +473,10 @@ class IncomeBreakdownWidget extends StatelessWidget {
                     ),
                     const SizedBox(width: 5),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1,
+                      ),
                       decoration: BoxDecoration(
                         color: color.withOpacity(0.15),
                         borderRadius: BorderRadius.circular(3),
@@ -453,10 +525,12 @@ class IncomeBreakdownWidget extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
-        ...methods.map((method) => Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: _buildPaymentMethodItem(method),
-        )),
+        ...methods.map(
+          (method) => Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: _buildPaymentMethodItem(method),
+          ),
+        ),
       ],
     );
   }
@@ -469,10 +543,7 @@ class IncomeBreakdownWidget extends StatelessWidget {
       decoration: BoxDecoration(
         color: color.withOpacity(0.08),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: color.withOpacity(0.25),
-          width: 1,
-        ),
+        border: Border.all(color: color.withOpacity(0.25), width: 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -485,7 +556,11 @@ class IncomeBreakdownWidget extends StatelessWidget {
                   color: color.withOpacity(0.15),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: Icon(_getIconForMethod(method.method), color: color, size: 16),
+                child: Icon(
+                  _getIconForMethod(method.method),
+                  color: color,
+                  size: 16,
+                ),
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -525,7 +600,10 @@ class IncomeBreakdownWidget extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
                       color: color.withOpacity(0.15),
                       borderRadius: BorderRadius.circular(4),

@@ -146,12 +146,16 @@ class RecentActivityCard extends GetView<DashboardController> {
                     ),
                   ),
                   const SizedBox(width: 6),
-                  Text(
-                    'Últimas transacciones',
-                    style: AppTextStyles.bodySmall.copyWith(
-                      color: ElegantLightTheme.textSecondary,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
+                  Flexible(
+                    child: Text(
+                      'Últimas transacciones',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.bodySmall.copyWith(
+                        color: ElegantLightTheme.textSecondary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
                 ],
