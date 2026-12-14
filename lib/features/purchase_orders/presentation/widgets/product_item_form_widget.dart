@@ -21,6 +21,10 @@ class ProductItemFormWidget extends StatefulWidget {
   final VoidCallback? onEdit;
   final Function(dynamic) onProductSelected;
 
+  /// Poner el foco en la cantidad (después de leer un código con la cámara).
+  final bool focusQuantity;
+  final VoidCallback? onQuantityFocusHandled;
+
   // Multi-moneda: cuando están seteados, el campo "Precio" acepta el valor
   // EN la moneda extranjera y se convierte a base internamente.
   final String? foreignCurrency; // código ej: "VES"
@@ -40,6 +44,8 @@ class ProductItemFormWidget extends StatefulWidget {
     this.onComplete,
     this.onEdit,
     required this.onProductSelected,
+    this.focusQuantity = false,
+    this.onQuantityFocusHandled,
     this.foreignCurrency,
     this.baseCurrency = 'COP',
     this.exchangeRate,
@@ -71,6 +77,7 @@ class ProductItemFormWidget extends StatefulWidget {
 class _ProductItemFormWidgetState extends State<ProductItemFormWidget>
     with SingleTickerProviderStateMixin {
   late TextEditingController _quantityController;
+  final FocusNode _quantityFocus = FocusNode();
   late TextEditingController _priceController;
   late TextEditingController _discountController;
   bool _isUpdatingInternally = false;
@@ -130,11 +137,29 @@ class _ProductItemFormWidgetState extends State<ProductItemFormWidget>
     if (widget.item.productId.isNotEmpty && widget.isActive) {
       _fieldsAnimController.value = 1.0;
     }
+    if (widget.focusQuantity) _focusQuantitySoon();
+  }
+
+  /// Foco en la cantidad, con todo el texto seleccionado para escribir
+  /// encima, cuando el formulario ya terminó de abrirse.
+  void _focusQuantitySoon() {
+    Future.delayed(const Duration(milliseconds: 400), () {
+      if (!mounted) return;
+      widget.onQuantityFocusHandled?.call();
+      if (_currentState != _ItemState.fullForm) return;
+      _quantityFocus.requestFocus();
+      _quantityController.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _quantityController.text.length,
+      );
+    });
   }
 
   @override
   void didUpdateWidget(ProductItemFormWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
+
+    if (widget.focusQuantity && !oldWidget.focusQuantity) _focusQuantitySoon();
 
     // Animar campos al seleccionar producto
     if (oldWidget.item.productId.isEmpty &&
@@ -203,6 +228,7 @@ class _ProductItemFormWidgetState extends State<ProductItemFormWidget>
   @override
   void dispose() {
     _quantityController.dispose();
+    _quantityFocus.dispose();
     _priceController.dispose();
     _discountController.dispose();
     _fieldsAnimController.dispose();
@@ -406,6 +432,7 @@ class _ProductItemFormWidgetState extends State<ProductItemFormWidget>
           flex: 2,
           child: _buildField(
             controller: _quantityController,
+            focusNode: _quantityFocus,
             label: 'Cantidad',
             icon: Icons.numbers,
             keyboardType: TextInputType.number,
@@ -519,9 +546,11 @@ class _ProductItemFormWidgetState extends State<ProductItemFormWidget>
     required TextInputType keyboardType,
     required List<TextInputFormatter> formatters,
     required ValueChanged<String> onChanged,
+    FocusNode? focusNode,
   }) {
     return TextFormField(
       controller: controller,
+      focusNode: focusNode,
       decoration: InputDecoration(
         labelText: label,
         labelStyle: TextStyle(fontSize: 13, color: AppColors.textSecondary),

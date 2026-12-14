@@ -17,6 +17,8 @@ import '../../../suppliers/domain/usecases/search_suppliers_usecase.dart';
 import '../../../products/domain/entities/product.dart';
 import '../../../products/domain/usecases/search_products_usecase.dart';
 import '../../../products/data/repositories/product_offline_repository.dart';
+import '../../../products/domain/services/product_code_rules.dart';
+import '../../domain/services/scanned_product_rules.dart';
 import 'purchase_orders_controller.dart';
 import '../../../settings/presentation/controllers/organization_controller.dart';
 import '../../../settings/domain/entities/organization.dart';
@@ -111,6 +113,11 @@ class PurchaseOrderFormController extends GetxController
 
   // Active item tracking
   final RxInt activeItemIndex = (-1).obs;
+
+  /// Item cuya cantidad debe recibir el foco (después de leer un código con
+  /// la cámara); -1 si ninguno.
+  final RxInt quantityFocusIndex = (-1).obs;
+  bool _focusQuantityOnNextSelect = false;
 
   // Search within added items
   final itemSearchController = TextEditingController();
@@ -1617,7 +1624,64 @@ class PurchaseOrderFormController extends GetxController
     _validateForm();
   }
 
+  /// Producto de un código leído con la cámara: búsqueda EXACTA en el
+  /// equipo (código de barras con y sin el cero adelante, o SKU), igual con
+  /// o sin internet. `null` si no existe ningún producto activo con ese
+  /// código.
+  Future<Product?> findProductByScannedCode(String code) async {
+    final trimmed = code.trim();
+    if (trimmed.isEmpty) return null;
+    if (Get.isRegistered<ProductOfflineRepository>()) {
+      try {
+        final repo = Get.find<ProductOfflineRepository>();
+        final found = <Product>[];
+        for (final variant in barcodeVariants(trimmed)) {
+          (await repo.getProductByBarcode(variant)).fold((_) {}, found.add);
+        }
+        (await repo.getProductBySku(trimmed)).fold((_) {}, found.add);
+        final exact = pickScannedProduct(found, trimmed);
+        if (exact != null) return exact;
+      } catch (_) {
+        // Problema con la base local: la búsqueda general de abajo.
+      }
+    }
+    return pickScannedProduct(await searchProducts(trimmed), trimmed);
+  }
+
+  /// Aviso cuando el código leído no es de ningún producto.
+  void notifyScannedCodeNotFound(String code) {
+    _elegantSnack(
+      'Producto no encontrado',
+      'Ningún producto tiene el código "$code". Revísalo o créalo en Productos.',
+      type: 'warning',
+    );
+  }
+
+  /// Aviso si la cámara no se pudo abrir (igual que en la factura).
+  void notifyScannerError() {
+    _elegantSnack(
+      'Error de escáner',
+      'No se pudo abrir el escáner de códigos',
+      type: 'error',
+    );
+  }
+
+  /// La próxima selección de producto (la del código leído) deja el foco
+  /// en la cantidad del item, nuevo o el que ya estaba en la orden.
+  void focusQuantityOnNextSelect() => _focusQuantityOnNextSelect = true;
+
+  void quantityFocusHandled() => quantityFocusIndex.value = -1;
+
   void selectProductForItem(int index, Product product) {
+    final focusQuantity = _focusQuantityOnNextSelect;
+    _focusQuantityOnNextSelect = false;
+    _selectProductForItem(index, product);
+    if (focusQuantity && activeItemIndex.value >= 0) {
+      quantityFocusIndex.value = activeItemIndex.value;
+    }
+  }
+
+  void _selectProductForItem(int index, Product product) {
     if (index < 0 || index >= items.length) return;
 
     // Normalizamos los 4 criterios de dedup (id, nombre, sku, barcode) para

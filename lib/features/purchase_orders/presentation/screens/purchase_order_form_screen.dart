@@ -1161,6 +1161,9 @@ class PurchaseOrderFormScreen extends GetView<PurchaseOrderFormController> {
                 : null,
             onComplete: () => controller.completeActiveItem(),
             onEdit: () => controller.editItem(originalIndex),
+            focusQuantity:
+                controller.quantityFocusIndex.value == originalIndex,
+            onQuantityFocusHandled: controller.quantityFocusHandled,
             onProductSelected: (product) {
               if (product != null) {
                 controller.selectProductForItem(originalIndex, product);

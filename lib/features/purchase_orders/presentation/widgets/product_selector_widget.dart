@@ -7,6 +7,7 @@ import '../../../products/domain/entities/product.dart';
 import '../controllers/purchase_order_form_controller.dart';
 import '../../../../app/core/theme/elegant_light_theme.dart';
 import '../../../../app/core/utils/formatters.dart';
+import '../../../../app/shared/widgets/barcode_scan_button.dart';
 
 class ProductSelectorWidget extends StatefulWidget {
   final Product? selectedProduct;
@@ -17,6 +18,10 @@ class ProductSelectorWidget extends StatefulWidget {
   final bool activateOnTextFieldTap;
   final bool autoActivate;
 
+  /// Cómo se lee el código con la cámara (en pruebas se cambia; en la app
+  /// es la misma pantalla de escaneo de la factura).
+  final Future<String?> Function() scanCode;
+
   const ProductSelectorWidget({
     super.key,
     this.selectedProduct,
@@ -26,6 +31,7 @@ class ProductSelectorWidget extends StatefulWidget {
     this.hint,
     this.activateOnTextFieldTap = false,
     this.autoActivate = false,
+    this.scanCode = scanBarcodeWithCamera,
   });
 
   @override
@@ -310,8 +316,10 @@ class ProductSelectorWidgetState extends State<ProductSelectorWidget> {
           focusNode: _focusNode,
           style: const TextStyle(fontSize: 16),
           decoration: InputDecoration(
-            hintText:
-                'Buscar producto... (↑↓ para navegar, Enter para seleccionar)',
+            // En celular no hay flechas ni Enter: se busca o se lee el código.
+            hintText: canScanWithCamera(context)
+                ? 'Buscar o leer código...'
+                : 'Buscar producto... (↑↓ para navegar, Enter para seleccionar)',
             hintStyle: TextStyle(color: Colors.grey.shade500, fontSize: 14),
             prefixIcon:
                 _isSearching
@@ -324,17 +332,7 @@ class ProductSelectorWidgetState extends State<ProductSelectorWidget> {
                       ),
                     )
                     : Icon(Icons.search, color: Colors.grey.shade500),
-            suffixIcon:
-                _searchController.text.isNotEmpty
-                    ? IconButton(
-                      icon: const Icon(Icons.clear),
-                      onPressed: () {
-                        _searchController.clear();
-                        _focusNode.requestFocus();
-                        _resetSelection();
-                      },
-                    )
-                    : null,
+            suffixIcon: _buildSuffix(context),
             border: InputBorder.none,
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 16,
@@ -345,6 +343,58 @@ class ProductSelectorWidgetState extends State<ProductSelectorWidget> {
         ),
       ),
     );
+  }
+
+  /// Borrar lo escrito y, en celular o tableta, el lector de códigos con la
+  /// cámara (el mismo botón de la factura). En escritorio no aparece: ahí
+  /// se usa el lector USB, que escribe en esta caja.
+  Widget? _buildSuffix(BuildContext context) {
+    final clear = _searchController.text.isNotEmpty
+        ? IconButton(
+          icon: const Icon(Icons.clear),
+          onPressed: () {
+            _searchController.clear();
+            _focusNode.requestFocus();
+            _resetSelection();
+          },
+        )
+        : null;
+    if (!canScanWithCamera(context)) return clear;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (clear != null) clear,
+        BarcodeScanButton(
+          key: const ValueKey('po_barcode_scan_button'),
+          onTap: _openCameraScanner,
+        ),
+      ],
+    );
+  }
+
+  /// Lee un código con la cámara: si el producto existe, se agrega a la
+  /// orden (o se va al que ya estaba) con el foco en la cantidad; si no,
+  /// aviso claro. La búsqueda es en el equipo: sirve sin internet.
+  Future<void> _openCameraScanner() async {
+    final controller = _purchaseOrderController;
+    if (controller == null) return;
+    String? code;
+    try {
+      code = await widget.scanCode();
+    } catch (_) {
+      controller.notifyScannerError();
+      return;
+    }
+    if (code == null || !mounted) return;
+    final product = await controller.findProductByScannedCode(code);
+    if (!mounted) return;
+    if (product == null) {
+      controller.notifyScannedCodeNotFound(code);
+      _focusNode.requestFocus();
+      return;
+    }
+    controller.focusQuantityOnNextSelect();
+    _selectProduct(product);
   }
 
   Widget _buildSearchResults(BuildContext context) {

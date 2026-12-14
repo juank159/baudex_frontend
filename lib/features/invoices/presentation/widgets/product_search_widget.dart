@@ -1,11 +1,10 @@
 // lib/features/invoices/presentation/widgets/product_search_widget.dart
 import 'package:baudex_desktop/app/core/theme/futuristic_notifications.dart';
 import 'dart:async';
-import 'package:baudex_desktop/app/shared/screens/barcode_scanner_screen.dart';
+import 'package:baudex_desktop/app/shared/widgets/barcode_scan_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
-import 'package:get/get.dart';
 import '../../../../app/core/theme/elegant_light_theme.dart';
 import '../../../../app/core/utils/app_logger.dart';
 import '../../../../app/core/utils/responsive.dart';
@@ -383,7 +382,7 @@ AppLogger.w('⚠️ Error auto-seleccionando texto: $e');
   }
 
   Widget _buildSearchField(BuildContext context) {
-    final isMobileOrTablet = context.isMobile || Responsive.isTablet(context);
+    final isMobileOrTablet = canScanWithCamera(context);
 
     return Container(
       decoration: BoxDecoration(
@@ -491,28 +490,8 @@ AppLogger.w('⚠️ Error auto-seleccionando texto: $e');
                 ),
               ),
               // Icono de escáner QR DENTRO del search a la derecha
-              suffixIcon: Padding(
-                padding: const EdgeInsets.all(6),
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    onTap: isMobileOrTablet ? _openBarcodeScanner : null,
-                    borderRadius: BorderRadius.circular(10),
-                    child: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        gradient: ElegantLightTheme.primaryGradient,
-                        borderRadius: BorderRadius.circular(10),
-                        boxShadow: ElegantLightTheme.glowShadow,
-                      ),
-                      child: const Icon(
-                        Icons.qr_code_scanner,
-                        color: Colors.white,
-                        size: 20,
-                      ),
-                    ),
-                  ),
-                ),
+              suffixIcon: BarcodeScanButton(
+                onTap: isMobileOrTablet ? _openBarcodeScanner : null,
               ),
               border: InputBorder.none,
               contentPadding: const EdgeInsets.symmetric(
@@ -1944,9 +1923,7 @@ AppLogger.e('❌ Error en búsqueda de productos: $e');
   Future<void> _openBarcodeScanner() async {
     try {
 
-      final scannedCode = await Get.to<String>(
-        () => const BarcodeScannerScreen(),
-      );
+      final scannedCode = await scanBarcodeWithCamera();
 
       if (scannedCode != null && scannedCode.isNotEmpty) {
         
